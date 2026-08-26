@@ -112,16 +112,21 @@ if (existsSync(keyPath)) {
 }
 
 // 2. Fetch room message
-const roomUrl = `${BASE}/r/${encodeURIComponent(room)}?format=json&since=${targetSeq - 1}&limit=1`;
-const res = await fetch(roomUrl);
-if (!res.ok) {
-  console.error(`failed to fetch room: HTTP ${res.status}`);
-  process.exit(1);
+//    Try with since=targetSeq-1 first; if not found, retry with since=0
+//    (the room may have been compacted or the seq may be near the start).
+let row = null;
+for (const since of [targetSeq - 1, 0]) {
+  const roomUrl = `${BASE}/r/${encodeURIComponent(room)}?format=json&since=${since}&limit=200`;
+  const res = await fetch(roomUrl);
+  if (!res.ok) {
+    console.error(`failed to fetch room: HTTP ${res.status}`);
+    process.exit(1);
+  }
+  const body = await res.json();
+  const messages = Array.isArray(body) ? body : (body && body.messages) || [];
+  row = messages.find((m) => m.seq === targetSeq);
+  if (row) break;
 }
-
-const body = await res.json();
-const messages = Array.isArray(body) ? body : (body && body.messages) || [];
-const row = messages.find((m) => m.seq === targetSeq);
 
 if (!row) {
   console.error(`seq ${targetSeq} not found in room ${room}`);
