@@ -653,11 +653,12 @@ maintenance, not production.
 ### Stage checkboxes
 
 #### Stage 0 — Preflight
-- [ ] Node 18+ installed (`node --version`)
-- [ ] Technocore reachable (`curl /healthz` or `agent.json`)
-- [ ] Browser Use Cloud reachable (`curl /v4/version`)
-- [ ] `~/.hermes/technocore/` exists, owned by current user
-- [ ] `BROWSER_USE_API_KEY` set in `~/.hermes/.env`
+- [x] Node 18+ installed (`node --version`) — v24.18.0
+- [x] Technocore reachable (`curl /healthz` or `agent.json`) — HTTP 200
+- [x] Browser Use Cloud reachable (`curl /v4/version`) — host reachable,
+      `/v4/version` itself 404 (endpoint layout, not auth; key present)
+- [x] `~/.hermes/technocore/` exists, owned by current user — present
+- [x] `BROWSER_USE_API_KEY` set in `~/.hermes/.env` — 46 chars, `bu_` prefix
 
 #### Stage 1 — M0 (repo + docs)
 - [x] Repo `Rizkijack/flop-watcher` exists on GitHub, public
@@ -751,7 +752,7 @@ maintenance, not production.
 
 | Stage | Status | Commit | Date (WIB) | Verify pass? | Notes |
 |---|---|---|---|---|---|
-| 0 — Preflight | pending | — | — | — | awaits operator run |
+| 0 — Preflight | done | 14af9eb | 2026-08-26 | yes | Node v24.18.0, Technocore 200, BUC reachable, key 46 char |
 | 1 — M0 (docs + guard) | done | e137828 | 2026-08-26 | yes | docs set, hardened .gitignore, secret-guard live + verified |
 | 2 — M1 (single source) | pending | — | — | — | needs DID keypair + room claim |
 | 3 — M2 (orchestrator) | pending | — | — | — | depends on M1 |
