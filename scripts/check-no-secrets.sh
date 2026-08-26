@@ -47,7 +47,12 @@ esac
 
 # --- Pattern 1: PEM private key headers ---
 PEM_PATTERN='-----BEGIN (ENCRYPTED )?((ED25519|ED 25519|EC|RSA|OPENSSH|DSA|PGP) )?PRIVATE KEY( BLOCK)?-----'
-PEM_HITS=$(grep -rIEHn "$PEM_PATTERN" "${FILES[@]}" 2>/dev/null || true)
+PEM_HITS=""
+if [ "${#FILES[@]}" -gt 0 ]; then
+  PEM_HITS=$(grep -rIEHn "$PEM_PATTERN" "${FILES[@]}" 2>/dev/null || true)
+else
+  ylw "(no files — skipping PEM scan; nothing to check)"
+fi
 
 # --- Pattern 2: files whose NAME matches a secret extension ---
 NAME_HITS=""
@@ -67,15 +72,24 @@ done
 
 # --- Pattern 3: hardcoded env-style secrets (loose; tune as needed) ---
 # Skips markdown docs (the docs legitimately contain KEY= examples).
-ENV_PATTERN='(^|[^a-zA-Z0-9_])([A-Z][A-Z0-9_]*_(API_KEY|SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIAL))=[A-Za-z0-9]{16,}'
+# Value class covers [A-Za-z0-9_-+/=.@:]{16,} so keys with dashes/underscores
+# (e.g. sk-proj-..., bu_..., AKIA-..., ghp_...) are caught — the previous
+# [A-Za-z0-9]{16,} width wrongly let the project's OWN bu_ format slip.
+# Suffix list is broad: catches _KEY, _ACCESS_KEY, _KEY_ID, _SECRET, _TOKEN,
+# _PASSWORD, _PASSWD, _CREDENTIAL, _TICKET, _SSH_KEY, _CLIENT_SECRET, etc.
+ENV_NAME='[A-Z][A-Z0-9_]*(_KEY|_KEY_ID|_ACCESS_KEY|_ACCESS_TOKEN|_SECRET|_SECRET_KEY|_CLIENT_SECRET|_TOKEN|_API_KEY|_API_TOKEN|_PASSWORD|_PASSWD|_CREDENTIAL|_PASSPHRASE|_SSH_KEY|_SIGNING_KEY|_PRIVATE_KEY|_AUTH|_AUTHN|_AUTHT)'
+ENV_VALUE='[A-Za-z0-9_+/=.@:,-]{16,}'
+# (hyphen placed LAST in the class — a `\-` escape inside [...] breaks grep with
+#  "invalid range end" on MSYS/GNU. Trailing hyphen is a literal, no escape.)
+ENV_PATTERN="(^|[^a-zA-Z0-9_])${ENV_NAME}=${ENV_VALUE}"
 ENV_HITS=""
 for f in "${FILES[@]}"; do
   case "$f" in
     *.md|*.MD|README*|LICENSE*|CHANGELOG*|*.txt) continue ;;
   esac
-  if file "$f" 2>/dev/null | grep -qE 'text|JSON|XML|YAML|empty'; then
-    HITS=$(grep -EHn "$ENV_PATTERN" "$f" 2>/dev/null || true)
-    [ -n "$HITS" ] && ENV_HITS+="$HITS"$'\n'
+  if [ -e "$f" ] && [ -f "$f" ] && file "$f" 2>/dev/null | grep -qE 'text|JSON|XML|YAML|empty|ASCII'; then
+    HITS=$(grep -oE "$ENV_PATTERN" "$f" 2>/dev/null || true)
+    [ -n "$HITS" ] && ENV_HITS+="$f"$'\n'"$(echo "$HITS" | sed 's/\(=[A-Za-z0-9_]\{1,6\}\).*/\1***REDACTED/' | head -8)"$'\n'
   fi
 done
 

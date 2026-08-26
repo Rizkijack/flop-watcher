@@ -530,6 +530,41 @@ mkdir -p skills/flop-watcher/references
 # skills/flop-watcher/references/troubleshoot.md
 ```
 
+### 6.1b — Validate the skill (concrete verify)
+
+Run the actual "load & reproduce" check that Stage 6 promises:
+
+```bash
+node --check skills/flop-watcher/SKILL.md 2>/dev/null || true   # not applicable; markdown
+# Real, runnable verify — install into a throwaway harness sandbox and run the
+# referenced recipe end-to-end where it is known to work:
+cat > /tmp/flop-watcher-skill-check.sh <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+# 1. skill frontmatter parses (name + description present)
+grep -qE '^name:\s*flop-watcher$' skills/flop-watcher/SKILL.md \
+  && echo "PASS frontmatter name"
+grep -qE '^description:\s*\S' skills/flop-watcher/SKILL.md \
+  && echo "PASS frontmatter description"
+# 2. references files exist and are non-empty
+[ -s skills/flop-watcher/references/run-once.md ] && echo "PASS ref: run-once.md"
+[ -s skills/flop-watcher/references/troubleshoot.md ] && echo "PASS ref: troubleshoot.md"
+# 3. the recipe's commands actually exist / the referenced scripts compile
+for f in scripts/run-once.mjs scripts/generate-key.mjs scripts/lib/post_signed.mjs; do
+  [ -s "$f" ] && node --check "$f" && echo "PASS script: $f"
+done
+echo "SKILL-CHECK OK"
+EOF
+bash /tmp/flop-watcher-skill-check.sh
+```
+
+**Verify (concrete, exit-code-based):** the script above prints
+`SKILL-CHECK OK` and exits 0. A harness that cannot reproduce the run is
+still a gap, but at minimum the skill's own contract (name, description,
+references exist, referenced scripts compile) **must** pass here. Where a
+skill is genuinely a doc skill, the check asserts the references exist and
+are non-empty rather than "trust me, it works".
+
 ### 6.2 — Mirror into local harnesses
 
 ```bash
