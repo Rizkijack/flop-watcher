@@ -218,68 +218,26 @@ signature the server accepts (200 with `seq` echoed in body).
 
 ### 2.4 — Author the minimal one-shot script
 
-```bash
-cat > scripts/run-once.mjs <<'EOF'
-#!/usr/bin/env node
-// M1: read one Hayes tweet via Browser Use Cloud, post a signed summary
-// to d-flop-watch via the GET /say-signed/... lane, optionally mirror
-// to /kv via the unsigned note lane. One-shot, no cache, no retry.
-import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
-import { execFileSync } from "node:child_process";
-import { swept, signSay, signSet, postSaySigned, postSetUnsigned } from "./lib/post_signed.mjs";
+The committed `scripts/run-once.mjs` (see `git show 97eac26:scripts/run-once.mjs`)
+is the canonical version. Key behaviors:
 
-const KEY_PATH = process.env.FLOP_WATCHER_KEY_PATH
-  || join(homedir(), ".hermes", "technocore", "flop_watcher_key.json");
-const ROOM = process.env.FLOP_WATCHER_ROOM || "d-flop-watch";
-const SOURCE = "x.com/CryptoHayes";
-const TWEET_URL = process.argv[2]
-  || "https://x.com/CryptoHayes/status/2092270863370400254";
-const NONCE = process.argv[3] || "1";   // local counter; bump on each run
-
-const key = JSON.parse(readFileSync(KEY_PATH, "utf8"));
-
-// 1. Fetch the tweet (Browser Use Cloud, M1 helper)
-const buKey = process.env.BROWSER_USE_API_KEY;
-if (!buKey) throw new Error("BROWSER_USE_API_KEY not set");
-const prompt = `Open ${TWEET_URL} and return ONLY the verbatim tweet text (single line, no quotes, no commentary). Also include the posted date and like/retweet/reply counts if visible.`;
-const helper = join(homedir(), "AppData", "Local", "hermes", "skills",
-                   "mcp-web-automation", "scripts", "browser-use-rest.js");
-const out = execFileSync("node", [helper, buKey, prompt, "20", "20", "5"],
-                         { encoding: "utf8", timeout: 240_000 });
-
-// 2. Format single-line summary.
-//    Field delimiter is U+001F (Unit Separator); see workflow.md §3.
-//    Sweep is Unicode-category based (Cc, Cf, Cs, Co, Zl, Zp); see
-//    scripts/lib/post_signed.mjs `swept()`.
-const US = "\x1f";
-const tweetText = (out.split("\n").filter(Boolean).pop() || "(no output)").slice(0, 160);
-const summary = swept(
-  `[SRC:${SOURCE}] Arthur Hayes: ${tweetText}` +
-  `${US}url=${TWEET_URL}` +
-  `${US}ts=${new Date().toISOString()}` +
-  `${US}src_id=${TWEET_URL.split("/").pop()}`,
-  4096
-);
-
-// 3. Sign + POST via the GET /say-signed/... lane.
-const { seq } = await postSaySigned({ key, room: ROOM, nonce: NONCE, text: summary });
-console.log(`posted seq=${seq} room=${ROOM} nonce=${NONCE} did=${key.did}`);
-
-// 4. Best-effort mirror to /kv (unsigned note lane).
-//    Namespace: did-<fp2>/<rest14> (sharded since upstream v0.8.0).
-const fp = key.fingerprint;          // 16 hex
-const noteNs = `did-${fp.slice(0,2)}`;
-const noteKey = `${fp.slice(2)}/log/${seq}`;
-try {
-  await postSetUnsigned({ ns: noteNs, key: noteKey, value: summary });
-  console.log(`mirrored to /kv/${noteNs}/${noteKey}`);
-} catch (e) {
-  console.error(`mirror failed (room post is source of truth): ${e.message}`);
-}
-EOF
-```
+- **One-shot:** one invocation does scan → format → sign → POST → mirror.
+- **Key resolution:** `FLOP_WATCHER_KEY_PATH` (full path) or
+  `FLOP_WATCHER_KEY_DIR` (directory; joins `flop_watcher_key.json`),
+  else `~/.hermes/technocore/flop_watcher_key.json`.
+- **Browser Use helper:** `BU_REST_PATH` env, else
+  `~/.hermes/technocore/browser-use-rest.js` (the operator's
+  actual install layout).
+- **Field delimiter:** U+001F (Unit Separator). See
+  `docs/workflow.md` §3 for the rationale.
+- **Sweep:** Unicode-category based via `swept()` in
+  `lib/post_signed.mjs`. Byte-identical to the server's `clean_text`.
+- **Mirror namespace:** sharded per upstream v0.8.0,
+  `did-<fp2>/<fp-rest14>/log/<seq>`. Best-effort; failure does not
+  fail the run.
+- **`--dry-run`:** scan + format only, no sign / post / mirror.
+  Useful for cost-controlled iteration on the prompt / format.
+- **CLI:** `node scripts/run-once.mjs [--dry-run] [tweet_url] [nonce]`.
 
 **Verify:** `node --check scripts/run-once.mjs` exits 0.
 
