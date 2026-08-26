@@ -32,6 +32,9 @@ desktop.ini
 *_watcher_key.json
 *_flop_watcher_key.json
 
+# Workspace Agent Harness
+.commandcode\
+
 # DID bundles (any wrapper)
 did_bundle.json
 did.json

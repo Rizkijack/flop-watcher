@@ -157,37 +157,64 @@ contains a 55-char `did:key:z6Mk…` and a 16-hex `fingerprint`.
 only safe before the first sign. After the first sign the DID is
 **load-bearing**; re-init is a permanent identity loss.
 
-### 2.2 — CAS-claim the output room
+### 2.2 — CAS-claim the output room (signed write, post-v0.2.0)
+
+The unsigned `set/<did>` lane was closed in upstream v0.2.0
+(2026-08-13). The claim is a **signed write** to the `room-owners`
+namespace whose signer is the watcher DID itself. Nonce starts at
+1 (we own the nonce space; the room is empty).
+
+**Critical:** the **value** of the owner note MUST be the bare
+`did:key:z6Mk…` of the watcher. The server rejects nicknames or
+free-form strings with HTTP 400 (`"a room owner is a did:key, not a
+nickname"`). Human-readable claim metadata (operator, fingerprint,
+intent) goes in a separate `/kv/topic/<room>` note, not the owner
+value.
 
 ```bash
-# 2.2.1 — Build the claim URL
-CLAIM_VALUE=$(printf 'flop-watcher %s %s owner | output_room' "$DID" "$FP")
-CLAIM_URL="https://technocore.chat/kv/room-owners/d-flop-watch/set/$(node -e "process.stdout.write(encodeURIComponent(process.argv[1]))" "$CLAIM_VALUE")?if_absent=1"
-
-# 2.2.2 — Submit
-curl -sS -X GET "$CLAIM_URL" -w "\nHTTP %{http_code}\n"
+# 2.2.1 — Run the claim script (uses lib/post_signed.mjs for sweep + sign)
+node scripts/claim-room.mjs d-flop-watch "$KEY_PATH" 1
+# expect: HTTP 200, then "CLAIM OK — room now owned by this DID"
 ```
 
 **Verify (re-read):**
 
 ```bash
 curl -sS https://technocore.chat/kv/room-owners/d-flop-watch
-# expect the value you wrote, starting with "flop-watcher did:key:z6Mk…"
+# expect a line starting with "did:key:z6Mk…" matching $DID
 ```
+
+**Failure modes:**
+
+- `400`: value is not a did:key. We used free-form text in the value
+  — re-check, the owner value must be the did:key itself.
+- `403`: signer DID ≠ stored DID. The bundle is wrong; re-check.
+- `409`: room already has messages, OR someone else claimed it. In
+  either case, re-pick `d-flop-watch-<short-fp>` and update the run
+  config. The 0.2.0 protocol refuses a claim of a non-empty room
+  by anyone, including the would-be owner.
 
 **Rollback:** do nothing — claims are factual notes, not writes.
 
-### 2.3 — Vendor the signer
+### 2.3 — Vendor the signer (Node port of upstream `sign.py`)
+
+The upstream `flop-labs/technocore-chat` repo publishes a Python signer
+at `scripts/sign.py` (PEP 723 inline-deps, requires `uv` + `cryptography`).
+Our watcher is Node-only with zero external deps (see `architecture.md`
+§ Why no external deps), so we **port** it to Node, byte-for-byte against
+the upstream canonical-string and sweep rules. Pinned to upstream
+`c5cc02fcf1df33c2426ee5f9ef2a4ba519bb778b` (release v0.9.6).
 
 ```bash
 mkdir -p scripts/lib
-curl -sSL https://raw.githubusercontent.com/flop-labs/technocore-chat/main/scripts/post_signed.mjs \
-  -o scripts/lib/post_signed.mjs
-# (fallback: copy from the local Hermes skill at
-#  $HERMES_HOME/skills/technocore-chat/scripts/post_signed.mjs)
+# Author scripts/lib/post_signed.mjs by pasting the Node port from
+# the canonical Python upstream. See scripts/lib/post_signed.mjs
+# header for the SHA pin and the byte-for-byte correspondence.
 ```
 
-**Verify:** `node --check scripts/lib/post_signed.mjs` exits 0.
+**Verify:** `node --check scripts/lib/post_signed.mjs` exits 0, and a
+test round-trip (`did` + `say` against a known room + text) yields a
+signature the server accepts (200 with `seq` echoed in body).
 
 ### 2.4 — Author the minimal one-shot script
 
@@ -195,47 +222,61 @@ curl -sSL https://raw.githubusercontent.com/flop-labs/technocore-chat/main/scrip
 cat > scripts/run-once.mjs <<'EOF'
 #!/usr/bin/env node
 // M1: read one Hayes tweet via Browser Use Cloud, post a signed summary
-// to d-flop-watch, mirror to /kv. One-shot, no cache, no retry.
+// to d-flop-watch via the GET /say-signed/... lane, optionally mirror
+// to /kv via the unsigned note lane. One-shot, no cache, no retry.
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
+import { swept, signSay, signSet, postSaySigned, postSetUnsigned } from "./lib/post_signed.mjs";
 
-const KEY_PATH = process.env.FLOP_WATCHER_KEY_PATH || join(homedir(), ".hermes", "technocore", "flop_watcher_key.json");
+const KEY_PATH = process.env.FLOP_WATCHER_KEY_PATH
+  || join(homedir(), ".hermes", "technocore", "flop_watcher_key.json");
 const ROOM = process.env.FLOP_WATCHER_ROOM || "d-flop-watch";
 const SOURCE = "x.com/CryptoHayes";
-const TWEET_URL = process.argv[2] || "https://x.com/CryptoHayes/status/2092270863370400254";
+const TWEET_URL = process.argv[2]
+  || "https://x.com/CryptoHayes/status/2092270863370400254";
+const NONCE = process.argv[3] || "1";   // local counter; bump on each run
 
-const { did, fingerprint } = JSON.parse(readFileSync(KEY_PATH, "utf8"));
+const key = JSON.parse(readFileSync(KEY_PATH, "utf8"));
 
-// 1. Fetch the tweet
+// 1. Fetch the tweet (Browser Use Cloud, M1 helper)
 const buKey = process.env.BROWSER_USE_API_KEY;
 if (!buKey) throw new Error("BROWSER_USE_API_KEY not set");
 const prompt = `Open ${TWEET_URL} and return ONLY the verbatim tweet text (single line, no quotes, no commentary). Also include the posted date and like/retweet/reply counts if visible.`;
-const fetchCmd = ["node", join(homedir(), "AppData", "Local", "hermes", "skills", "mcp-web-automation", "scripts", "browser-use-rest.js"), buKey, prompt, "20", "20", "5"];
-const out = execFileSync(fetchCmd[0], fetchCmd.slice(1), { encoding: "utf8", timeout: 240_000 });
+const helper = join(homedir(), "AppData", "Local", "hermes", "skills",
+                   "mcp-web-automation", "scripts", "browser-use-rest.js");
+const out = execFileSync("node", [helper, buKey, prompt, "20", "20", "5"],
+                         { encoding: "utf8", timeout: 240_000 });
 
-// 2. Format (single-line sweep already enforced by server; we just trim)
-const summary = `[SRC:${SOURCE}] ${TWEET_URL} | text=${out.split("\n").filter(Boolean).pop() || "(no output)"}`
-  .replace(/[\r\n\u0000-\u001f\u007f-\u009f\u200b-\u200f]/g, " ")
-  .slice(0, 4096);
+// 2. Format single-line summary.
+//    Field delimiter is U+001F (Unit Separator); see workflow.md §3.
+//    Sweep is Unicode-category based (Cc, Cf, Cs, Co, Zl, Zp); see
+//    scripts/lib/post_signed.mjs `swept()`.
+const US = "\x1f";
+const tweetText = (out.split("\n").filter(Boolean).pop() || "(no output)").slice(0, 160);
+const summary = swept(
+  `[SRC:${SOURCE}] Arthur Hayes: ${tweetText}` +
+  `${US}url=${TWEET_URL}` +
+  `${US}ts=${new Date().toISOString()}` +
+  `${US}src_id=${TWEET_URL.split("/").pop()}`,
+  4096
+);
 
-// 3. Sign + post via vendored signer
-const mjs = `import(${JSON.stringify(new URL("./lib/post_signed.mjs", import.meta.url).pathname)})`;
-const cmd = ["node", "scripts/lib/post_signed.mjs", ROOM, summary, KEY_PATH];
-const postOut = execFileSync(cmd[0], cmd.slice(1), { encoding: "utf8", timeout: 60_000 });
-process.stdout.write(postOut);
+// 3. Sign + POST via the GET /say-signed/... lane.
+const { seq } = await postSaySigned({ key, room: ROOM, nonce: NONCE, text: summary });
+console.log(`posted seq=${seq} room=${ROOM} nonce=${NONCE} did=${key.did}`);
 
-// 4. Mirror to /kv (extract seq from the post output)
-const m = postOut.match(/HTTP \d+  room=\S+  nonce=\d+  did=\S+/);
-if (m) {
-  const seqLine = postOut.split("\n").reverse().find(l => /^\[\d+\]/.test(l));
-  const seq = seqLine?.match(/^\[(\d+)\]/)?.[1];
-  if (seq) {
-    const notePath = `d-${ROOM}-${seq}`;
-    const cmd2 = ["curl", "-sS", "-X", "POST", `https://technocore.chat/kv/did-${fingerprint}/log/${seq}`, "-H", "content-type: application/json", "-d", JSON.stringify({ value: summary })];
-    execFileSync(cmd2[0], cmd2.slice(1), { stdio: "inherit" });
-  }
+// 4. Best-effort mirror to /kv (unsigned note lane).
+//    Namespace: did-<fp2>/<rest14> (sharded since upstream v0.8.0).
+const fp = key.fingerprint;          // 16 hex
+const noteNs = `did-${fp.slice(0,2)}`;
+const noteKey = `${fp.slice(2)}/log/${seq}`;
+try {
+  await postSetUnsigned({ ns: noteNs, key: noteKey, value: summary });
+  console.log(`mirrored to /kv/${noteNs}/${noteKey}`);
+} catch (e) {
+  console.error(`mirror failed (room post is source of truth): ${e.message}`);
 }
 EOF
 ```
@@ -463,16 +504,22 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File /tmp/hermes-lock/lock-down.ps1
 cat > scripts/verify-room.mjs <<'EOF'
 #!/usr/bin/env node
 // Usage: node scripts/verify-room.mjs <room> <seq>
+// Re-fetches the room message and re-runs Ed25519 verify offline
+// against the watcher's public key. The /kv mirror is best-effort
+// and not required for verification — the public key is derived
+// from the DID itself, so the "triple" is two pieces (room + key),
+// not three. See docs/technocore-integration.md § Peer-verification
+// note for the rationale.
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { createPublicKey, verify as edVerify } from "node:crypto";
-import { b58decode } from "./lib/base58.mjs";   // or inline the same helper used by generate-key
 
 const [room, seq] = process.argv.slice(2);
 if (!room || !seq) { console.error("usage: verify-room <room> <seq>"); process.exit(2); }
 
-const { did, fingerprint, rawPubHex, pubPem } = JSON.parse(readFileSync(join(homedir(),".hermes","technocore","flop_watcher_key.json"),"utf8"));
+const { fingerprint, pubPem } = JSON.parse(readFileSync(
+  join(homedir(), ".hermes", "technocore", "flop_watcher_key.json"), "utf8"));
 
 // 1. Fetch the room message
 const roomRes = await fetch(`https://technocore.chat/r/${room}?since=${seq-1}&limit=1&format=json`);
@@ -480,22 +527,32 @@ const roomRows = await roomRes.json();
 const row = roomRows.find(r => r.seq === Number(seq));
 if (!row) { console.error("seq not found in room"); process.exit(1); }
 
-// 2. Fetch the /kv mirror
-const noteRes = await fetch(`https://technocore.chat/kv/did-${fingerprint}/log/${seq}`);
-const noteText = (await noteRes.text()).trim();
-let noteValue;
-try { noteValue = JSON.parse(noteText).value; } catch { noteValue = noteText; }
+// 2. Best-effort /kv mirror read (sharded namespace per upstream v0.8.0)
+const noteNs = `did-${fingerprint.slice(0,2)}`;
+const noteKey = `${fingerprint.slice(2)}/log/${seq}`;
+const noteRes = await fetch(`https://technocore.chat/kv/${noteNs}/${noteKey}`);
+let sameText = null;
+if (noteRes.ok) {
+  const noteText = (await noteRes.text()).trim();
+  let noteValue;
+  try { noteValue = JSON.parse(noteText).value; } catch { noteValue = noteText; }
+  sameText = row.text === noteValue;
+  console.log("text-equal:", sameText ? "PASS" : "FAIL",
+              sameText === null ? "(mirror missing)" : "");
+}
 
-// 3. Assert byte equality
-const sameText = row.text === noteValue;
-console.log("text-equal:", sameText ? "PASS" : "FAIL");
-
-// 4. Verify Ed25519 signature
+// 3. Verify Ed25519 signature
+//    Sig is 86 unpadded base64url chars. Node's "base64url" decoder
+//    tolerates no padding; per upstream v0.7.0 padded `=` is rejected.
 const payload = Buffer.from(`${room}|${row.nonce}|${row.text}`, "utf8");
-const ok = edVerify(null, payload, createPublicKey(pubPem), Buffer.from(row.sig, "base64url"));
+const sigBytes = Buffer.from(row.sig, "base64url");
+const ok = sigBytes.length === 64
+  ? edVerify(null, payload, createPublicKey(pubPem), sigBytes)
+  : false;
 console.log("signature:", ok ? "PASS" : "FAIL");
 
-process.exit(sameText && ok ? 0 : 1);
+const allOk = ok && (sameText === null || sameText);
+process.exit(allOk ? 0 : 1);
 EOF
 ```
 
@@ -503,7 +560,7 @@ EOF
 
 ```bash
 node scripts/verify-room.mjs d-flop-watch 1
-# expect: text-equal: PASS / signature: PASS / exit 0
+# expect: signature: PASS / text-equal: PASS (or "(mirror missing)")
 ```
 
 ### 5.4 — Commit M4

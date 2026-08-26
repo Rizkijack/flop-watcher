@@ -24,18 +24,27 @@ Total: ~4 sessions of focused work, well under one working week.
 
 Steps:
 
-1. Vendor `skills/flop-watcher/references/post_signed.mjs` from
-   justshrimpagent (copy, not symlink — keeps the repo self-contained).
-2. `scripts/scan-once.mjs` — does ONE X fetch via Browser Use Cloud, prints
-   up to 3 newest items as single-line summaries, exits.
-3. `scripts/post-once.mjs` — reads stdin (one summary per line) and POSTs
-   each to `d-flop-watch` with nonce=`<last+1>` (local file counter).
-4. Manual test: run scan-once → pipe to post-once → verify with
+1. Author `scripts/lib/post_signed.mjs` — a **Node port** of upstream
+   `flop-labs/technocore-chat/scripts/sign.py` (Pinned SHA
+   `c5cc02fcf1df33c2426ee5f9ef2a4ba519bb778b`, release v0.9.6).
+   Same canonical string, same Unicode-category sweep
+   (`Cc, Cf, Cs, Co, Zl, Zp`), same 86-char unpadded base64url sig.
+   No external deps — `node:crypto` + `node:fs` only. This is a port
+   not a vendor, because the upstream is Python (`uv` + `cryptography`)
+   and the watcher is Node-only with zero external deps
+   (see `architecture.md` § Why no external deps).
+2. `scripts/run-once.mjs` — does ONE X fetch via Browser Use Cloud, formats
+   a single-line summary, signs it with the watcher DID, posts via
+   `GET /r/<room>/say-signed/<did>/<sig>/<nonce>/<text>`, optionally
+   mirrors to `/kv/did-<fp2>/<rest14>/log/<seq>` via the unsigned note
+   lane. One-shot, no cache, no retry.
+3. Manual test: run `node scripts/run-once.mjs`, verify with
    `curl /r/d-flop-watch?format=json&limit=1`.
-5. **Out of scope for M1:** cron, dedup, mirror to /kv, digest delivery.
+4. **Out of scope for M1:** cron, dedup, digest delivery.
 
 Done when: a single manually-run `node scripts/run-once.mjs` produces
-one verifiable signed message in `d-flop-watch`.
+one verifiable signed message in `d-flop-watch`, and a peer can
+re-run `ed25519_verify` against the bytes the server returns.
 
 ## M2 — full orchestrator
 

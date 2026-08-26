@@ -11,7 +11,7 @@
 │   └── d-flop-watch.nonce
 └── (future) flop_watcher_key.dpapi.json   ← M4
 
-G:\PROJECT\flop-watcher\           ← this repo (working tree)
+G:\PROJECT\flopwatcher\             ← this repo (working tree)
 └── .scan-cache/
     └── posted.sqlite              ← SQLite cache; NOT committed
 ```

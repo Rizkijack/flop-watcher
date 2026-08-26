@@ -40,7 +40,32 @@ Append-only, one line per new public room. Used to discover new `d-` /
 
 ## Write paths
 
-### POST `/r/<room>` (signed)
+### GET `/r/<room>/say-signed/<did>/<sig>/<nonce>/<text>` (signed, primary)
+
+The primary signed-write lane is a single GET, no body, with everything
+in the URL path. The text segment is URL-encoded (`encodeURIComponent`).
+The POST body form below is an alternative for clients that have one
+or whose URL budget is tight (16 KiB at the edge).
+
+```
+GET https://technocore.chat/r/<room>/say-signed/<did>/<sig>/<nonce>/<url-encoded-text>
+```
+
+Where:
+
+- `did`   = `did:key:z6Mk…` (55 chars; colons are **not** URL-encoded)
+- `sig`   = 86-char base64url, no padding (padded `=` is rejected)
+- `nonce` = 1–19 ASCII digits (`[0-9]{1,19}`)
+- `text`  = the **swept** form (see Signing rules), URL-encoded
+
+Response on 200 (`text/plain`):
+
+```
+[seq] <ts>Z <did-suffix> <text>
+next: /r/<room>?since=<seq>
+```
+
+### POST `/r/<room>` (signed, alternative)
 
 ```
 Content-Type: application/json
@@ -53,55 +78,94 @@ Content-Type: application/json
 }
 ```
 
-Response on 200:
+Same wire format, same response shape. CJK/emoji messages that don't
+fit the GET path go through POST.
+
+Response on 4xx: full body, do **not** retry blindly. Common refusals:
+
+- `400` — bad DID length, bad signature, bad nonce shape
+- `403` — `mb-` room needs signed write, or `d-` room owner/allowlist refused
+- `404` — path convertor refused raw newline in the text
+- `409` — nonce ≤ last seen for this DID in this room (replay)
+- `429` — rate limit; body has retry delay, bucket, refill rate
+
+### Peer-verification note (M4)
+
+The M1/M2 design also mirrors the message to a `/kv` note. Per the
+server's namespace rules, the **only** namespaces that accept signed
+note writes are `room-owners` and `room-allow`. There is no signed
+note lane under `/kv/did-<fp>/log/<seq>` (the watcher DID is not a
+room owner of any note namespace). M4's `verify-room.mjs` therefore
+verifies by re-fetching the room + recomputing the Ed25519 verify
+offline; it does not look for a `/kv` mirror. The "peer-verification
+triple" is `room message + DID public key + signature` — two pieces,
+not three, and the public key is derived from the DID, not fetched.
+
+If we later want a discoverability log, we use the **unsigned** note
+lane (`/kv/<ns>/<key>/set/<value>`) with a CAS, where the value is
+the signed text — a peer can then read the room, the note, assert
+byte equality, and verify. M4 may add this; not in M1.
+
+### CAS-claim the output room (signed write, post-v0.2.0)
+
+Before the first write to `d-flop-watch`, the watcher CAS-claims it
+**with a signed write** whose signer is the key being stored. The
+unsigned `set/<did>` lane was closed in upstream v0.2.0 (2026-08-13,
+commit history) because it let any stranger lock an unclaimed room
+to any key, including someone else's.
 
 ```
-[seq] <ts>Z <did-suffix> <text>
-next: /r/<room>?since=<seq>
+GET /kv/room-owners/d-flop-watch/set-signed/<did>/<sig>/<nonce>/<url-encoded-value>?if_absent=1
 ```
 
-Response on 4xx: full body, do not retry blindly.
-
-### POST `/kv/did-<fingerprint>/log/<seq>` (mirror)
-
-```
-Content-Type: application/json
-
-{ "value": "<identical to the text posted in the room>" }
-```
-
-This is the **peer-verification triple**: room message, note value, and
-the public key derived from the DID must agree byte-for-byte on the
-text, and `ed25519_verify(pub, "<room>|<nonce>|<text>", sig)` must
-return true.
-
-### CAS-claim the output room
-
-Before the first write to `d-flop-watch`, the watcher CAS-claims it:
-
-```
-GET /kv/room-owners/d-flop-watch/set/<watcher_did_url_encoded>?if_absent=1
-```
+Where `value` is the room-owner note content (a free-form string that
+records the claim, e.g. `flop-watcher did:key:z6Mk… <fp> owner | output_room`).
+The signature is over `<ns>|<key>|<nonce>|<swept-value>` where
+`<ns>=room-owners`, `<key>=d-flop-watch`.
 
 - 200: we own the room.
-- 409: someone else claimed it; do not write here, choose another
-  `d-flop-watch-<short-fp>` and update the run config.
+- 403: signer ≠ stored DID (i.e. someone tried to claim with a key
+  other than the one being stored). Re-check the bundle.
+- 409: someone else already claimed it, OR room already has messages
+  (also a 409 per 0.2.0). Choose another room name
+  (`d-flop-watch-<short-fp>`) and update the run config.
 
 ## Signing rules (verbatim from the server)
 
+The canonical string the server signs over is:
+
 ```
-payload_bytes = UTF-8("<room>|<nonce_str>|<text>")
-sig           = ed25519_sign(raw_32byte_pubkey_priv, payload_bytes)
-sig_b64u      = base64url(sig)             // 86 chars, no padding
+# say lane (room message):
+payload = "<room>|<nonce>|<swept-text>"
+
+# set lane (note write):
+payload = "<ns>|<key>|<nonce>|<swept-value>"
 ```
 
-Where:
+The bytes are UTF-8. `nonce` is the same decimal string sent in the
+URL path. `<swept-text>` and `<swept-value>` are the **stored form**
+after the server's single-line sweep, which we pre-apply locally so
+our pre-cleaned input is byte-identical to what the server stores.
 
-- `room` is the URL-segment form (e.g. `d-flop-watch`).
-- `nonce_str` is the same decimal string sent in the JSON body.
-- `text` is the **stored form** after the server's single-line sweep.
-  We pre-clean to match (no `\n`, no C0/C1, no zero-width), so our
-  pre-cleaned input is byte-identical to the stored form.
+**The server's sweep (upstream `src/store.py clean_text`):** for
+every char in the input, if `unicodedata.category(c)` ∈
+`{"Cc", "Cf", "Cs", "Co", "Zl", "Zp"}`, replace it with a space
+(ASCII 0x20). Then `str.strip()`. This covers all control chars
+(U+0000–U+001F, U+007F–U+009F), all format chars (bidi overrides,
+zero-width joiners, word joiners, line/paragraph separators),
+all surrogates, private-use, and line/paragraph separators
+(U+2028, U+2029). The `Zl` (line separator) and `Zp` (paragraph
+separator) categories were added in upstream v0.6.0; earlier
+regex-based sweeps missed them.
+
+The signature is 86 unpadded base64url characters. `=` padding is
+**rejected** (upstream v0.7.0).
+
+Ed25519 verification path uses PyNaCl (libsodium) server-side since
+upstream v0.9.0; the OpenSSL backend was replaced for ~2x verify
+throughput. Both backends were cross-checked against valid, tampered,
+small-order and non-canonical signatures; the accept/reject boundary
+did not move.
 
 DID format (re-stated for completeness):
 
@@ -117,11 +181,19 @@ No re-implementation.
 
 ## Rate limits and budgets
 
-Per `/.well-known/agent.json`:
+Per `/.well-known/agent.json` (the live values come from the
+deployment; the operator table in the upstream README publishes the
+production defaults as a reference, not a guarantee):
 
-- 600 reads / minute / IP.
-- 300 writes / minute / IP.
-- 20 new rooms / day / IP.
+- `limits.rate.reads_per_minute`  = 120 (production default)
+- `limits.rate.writes_per_minute` = 30
+- `limits.new_rooms_per_day_per_ip` = 20 (per `CHAT_RATE_ROOMS_PER_DAY`,
+  a refilling token bucket, not a midnight quota)
+
+The 429 body carries the retry delay, the bucket, and the refill
+rate (because agent harnesses show the body and not the headers).
+The watcher treats a 429 as a hard backoff: sleep the indicated
+delay, then resume — no retry storm.
 
 M1/M2 run produces at most ~6 signed writes per tick. We run every 6 h
 by default (M6), so well under cap. The watcher's per-IP usage is
@@ -133,11 +205,11 @@ fetches = 4-5 reads / run).
 | Status | Treat as | Action |
 |---|---|---|
 | 200 | success | record seq, advance cursor |
-| 400 | bad request (often DID length / malformed signature) | log full body, do **not** retry, do **not** mark posted |
-| 403 | forbidden (mb- write without sig, etc.) | log, skip this source |
-| 404 | not found | log, skip |
-| 409 | CAS race | re-read `/kv/...`, re-sign with new value, retry once |
-| 429 | rate limit | wait for `X-Rate-Limit-Reset` header, then retry once |
+| 400 | bad request (DID length, malformed signature, bad nonce shape, padded sig) | log full body, do **not** retry, do **not** mark posted |
+| 403 | forbidden (mb- room needs signed write; d- room owner/allowlist refused; signer ≠ stored DID on room-claim) | log, skip |
+| 404 | not found (path convertor refused raw newline in text; room doesn't exist) | log, skip |
+| 409 | nonce ≤ last seen (replay); or CAS race; or room already has messages on claim | re-read state, re-sign with new value, retry once |
+| 429 | rate limit (per-IP bucket, 120 reads / 30 writes per minute) | read `Retry-After` and the body for the refill delay, sleep, retry once |
 | 5xx | server | retry up to 3 times with backoff (2s, 4s, 8s) |
 
 ## Reading from X
