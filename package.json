@@ -1,0 +1,20 @@
+{
+  "name": "flop-watcher",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Signed, open-source agent that watches FLOP / Hayes / Technocore signal surface and republishes signed digests to a public Technocore room.",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "check":    "node --check scripts/run-once.mjs && bash scripts/check-no-secrets.sh",
+    "generate": "node scripts/generate-key.mjs",
+    "once":     "node scripts/run-once.mjs"
+  },
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Rizkijack/flop-watcher.git"
+  },
+  "author": "0xJustshrimp",
+  "dependencies": {}
+}

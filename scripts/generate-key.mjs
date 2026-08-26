@@ -1,0 +1,78 @@
+// generate-key.mjs — one-shot Ed25519 keypair mint for the watcher DID.
+//
+// USAGE:
+//   node scripts/generate-key.mjs
+//   FLOP_WATCHER_KEY_PATH=... node scripts/generate-key.mjs
+//   FLOP_WATCHER_KEY_DIR=...  node scripts/generate-key.mjs
+//
+// Output: ~/.hermes/technocore/flop_watcher_key.json (or the override dir).
+// Refuses to overwrite an existing key (re-init = permanent identity loss).
+// Prints only did + fingerprint + path to stdout. NEVER prints the PEM.
+//
+// Reuses scripts/lib/base58.mjs (same encoder as the watcher's other tools)
+// and the key-path resolution scheme shared with lib/key.mjs.
+
+import { generateKeyPairSync, createHash } from "node:crypto";
+import { writeFileSync, mkdirSync, openSync, closeSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+
+import { b58encode } from "./lib/base58.mjs";
+
+const FILENAME = "flop_watcher_key.json";
+
+function outPath() {
+  if (process.env.FLOP_WATCHER_KEY_PATH) {
+    return resolve(process.env.FLOP_WATCHER_KEY_PATH);
+  }
+  const dir =
+    process.env.FLOP_WATCHER_KEY_DIR || join(homedir(), ".hermes", "technocore");
+  return join(dir, FILENAME);
+}
+
+const target = outPath();
+// ATOMIC guard: the 'wx' flag makes writeFileSync fail if target already
+// exists. This closes the TOCTOU race that a plain existsSync() has when
+// two agent harnesses run generate-key on the same shared key file (the
+// cause of the 2026-08-26 key-loss incident). 'wx' = write-exclusive.
+let fd;
+try {
+  fd = openSync(target, "wx");
+} catch (e) {
+  console.error(
+    `refusing to overwrite existing key: ${target}\n` +
+      `(${e.code}) re-init is a permanent identity loss; see docs/security-model.md.`
+  );
+  process.exit(3);
+}
+
+const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+const pubDer = publicKey.export({ type: "spki", format: "der" });
+// SPKI wraps the 32-byte raw pubkey with a 12-byte ASN.1 header. Strip it.
+const rawPub = pubDer.subarray(pubDer.length - 32);
+
+// did:key:z<base58btc(multicodec 0xed 0x01 || raw32)>
+const did =
+  "did:key:z" + b58encode(Buffer.concat([Buffer.from([0xed, 0x01]), rawPub]));
+const fp = createHash("sha256").update(did).digest("hex").slice(0, 16);
+
+const bundle = {
+  did,
+  fingerprint: fp,
+  rawPubHex: rawPub.toString("hex"),
+  privPem: privateKey.export({ type: "pkcs8", format: "pem" }),
+  pubPem: publicKey.export({ type: "spki", format: "pem" }),
+  output_room: "d-flop-watch-v2",
+  output_room_owner: true,
+  created_at: new Date().toISOString(),
+};
+
+mkdirSync(resolve(target, ".."), { recursive: true });
+// fd was acquired with O_EXCL earlier (wx); write + close atomically.
+writeFileSync(fd, JSON.stringify(bundle, null, 2));
+fd && closeSync(fd);
+
+// Stdout: 3 lines. did + fp are PUBLIC. Never include PEM.
+process.stdout.write(`wrote ${target}\n`);
+process.stdout.write(`did: ${did}\n`);
+process.stdout.write(`fp:  ${fp}\n`);
