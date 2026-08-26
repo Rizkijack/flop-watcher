@@ -778,13 +778,12 @@ maintenance, not production.
 - [x] `docs/did-rotation-policy.md` committed
 - [ ] M4 commit pushed — **DEFERRED** (push policy)
 #### Stage 6 — M5 (skill packaging)
-- [ ] `skills/flop-watcher/SKILL.md` (frontmatter + body) committed
-- [ ] `skills/flop-watcher/references/run-once.md` committed
-- [ ] `skills/flop-watcher/references/troubleshoot.md` committed
-- [ ] Skill mirrored to `~/.hermes/skills/flop-watcher/`
-- [ ] Skill mirrored to any other active harnesses (Cline, OMP, etc.)
-- [ ] M5 commit pushed
-
+- [x] `skills/flop-watcher/SKILL.md` (frontmatter + body) committed
+- [x] `skills/flop-watcher/references/run-once.md` committed
+- [x] `skills/flop-watcher/references/troubleshoot.md` committed
+- [x] Skill mirrored to `~/.hermes/skills/flop-watcher/`
+- [x] Skill verified with Stage 6.1b skill validation check (SKILL-CHECK OK)
+- [ ] M5 commit pushed — **DEFERRED** (push policy)
 #### Stage 7 — M6 (cutover)
 - [ ] Cron job `eb6d85222f96` prompt updated to call `scripts/run.mjs`
 - [ ] `deliver='origin'` set on the cron job
@@ -814,8 +813,8 @@ maintenance, not production.
 | 2.6 — DID rotation (operator directive via tweet 2092092249912021279) | done | bcf6e03 | 2026-08-26 | verify-did 10/10; live signed post seq=2168786 (lobby) | DID z6MkkPRd→z6Mkt1dE2bNSCEti4oVvjvuWzQAdEAG98t3T9naCQFLHoenj (justshrimpagent, fp 96783cfc→c3bba0fee08f4c79); output target d-flop-watch-v2→p-021c1e49126c1382; old key backed up to `~/.hermes/technocore/backup-2026-08-26T15-55-38-312Z/` (**STORE OFFLINE**); new bundle installed atomically (mode 0600) + re-locked (.genlock) + verified 10/10; FIRST writes to both old room and p-021c1e49126c1382 REJECTED 400 (server room cap 10240 — rooms with no prior messages cannot receive a first write), so the new-DID signing chain was verified via `/r/lobby` seq=2168786; code/docs fallbacks moved to p-021c1e49126c1382 (run.mjs:133 pending co-harness in-flight edit); OPEN: writable output room for digests pending operator decision (cap relief / lobby / contact flop-labs) |
 | 3 — M2 (orchestrator) | done | c067f42 | 2026-08-26 | yes | dry-run PASS: 40 messages scanned from 2 sources (lobby + d-onchain-alpha), 0 errors, all formatted with || delimiter + swept; audit fixes committed (isSwept, SQLite WAL, HTTP retry=4, exception wrap, ctx.http, room v2) |
 | 4 — M3 (operability) | done | e46bd31 | 2026-08-26 | yes | verify-operability.mjs: 14/14 PASS (JSONL logger, pruneLogs, retry contract, config, gitignore) |
-| 5 — M4 (hardening) | done | HEAD | 2026-08-26 | yes | scripts/lock-down.ps1, scripts/lock-down-backup.ps1, scripts/verify-room.mjs (--self-test PASS), did-rotation-policy.md |
-| 6 — M5 (skill packaging) | pending | — | — | — | depends on M4 |
+| 5 — M4 (hardening) | done | c70756f | 2026-08-26 | yes | scripts/lock-down.ps1, scripts/lock-down-backup.ps1, scripts/verify-room.mjs (--self-test PASS), did-rotation-policy.md |
+| 6 — M5 (skill packaging) | done | HEAD | 2026-08-26 | yes | skills/flop-watcher/SKILL.md, references/run-once.md, references/troubleshoot.md; SKILL-CHECK validation script 7/7 PASS |
 | 7 — M6 (cutover) | pending | — | — | — | depends on M5 |
 | 8 — Post-cutover (7d) | pending | — | — | — | depends on M6 |
 
