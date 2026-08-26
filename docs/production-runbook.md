@@ -1,0 +1,633 @@
+# Production runbook — flop-watcher
+
+> **Source of truth for the build.** A second person (or future you, six
+> months from now) should be able to read this top-to-bottom and ship M6
+> without further help.
+>
+> Conventions:
+> - Every step is **idempotent** unless it says otherwise.
+> - Every step has a **verify** line — a command or check that confirms
+>   the step actually landed.
+> - Every step has a **rollback** hint where it's reversible.
+> - All shell commands assume bash on Windows (MSYS). PowerShell where
+>   labelled `pwsh`.
+
+## Index
+
+| Stage | Name | Output |
+|---|---|---|
+| **0** | Preflight (one-time per host) | clean slate + toolchain ready |
+| **1** | M0 — repo skeleton | tracked docs, no code |
+| **2** | M1 — single source, single room | signed message lands once |
+| **3** | M2 — full orchestrator | `scripts/run.mjs` does the whole loop |
+| **4** | M3 — operability | logs, retry, dry-run, report |
+| **5** | M4 — hardening | ACL lock-down, /kv mirror, peer verify |
+| **6** | M5 — skill packaging | installable in any agent harness |
+| **7** | M6 — cutover | cron points at scripts/run.mjs |
+| **8** | Post-cutover (first 7 days) | verify digest, dry-runs, adjust |
+
+---
+
+## Stage 0 — Preflight
+
+**Goal:** every dependency the script needs is installed and a path
+that subsequent steps can rely on exists.
+
+```bash
+# 0.1 — Node version
+node --version       # expect v18.x or later
+```
+
+```bash
+# 0.2 — Network reachability to the two external surfaces
+curl -sI https://technocore.chat/.well-known/agent.json | head -1     # expect 200
+curl -sI https://api.browser-use.com/v4/version | head -1              # expect 2xx/4xx but reachable
+```
+
+```bash
+# 0.3 — Decide and lock down the operator's home layout
+export HERMES_HOME="$HOME/.hermes"          # override only if non-standard
+mkdir -p "$HERMES_HOME/technocore"
+ls -ld "$HERMES_HOME/technocore"            # expect a dir you own
+```
+
+```bash
+# 0.4 — Verify the Browser Use Cloud key
+grep -q '^BROWSER_USE_API_KEY=bu_' "$HERMES_HOME/.env" || { echo "MISSING bu_ key"; exit 1; }
+```
+
+**Verify:** no missing tools, both surfaces reachable.
+**Rollback:** none.
+
+---
+
+## Stage 1 — M0 (repo skeleton + docs)
+
+**Goal:** repo exists on GitHub with full doc set; nothing in code yet.
+
+```bash
+# 1.1 — Local path
+ROOT="G:/PROJECT/flopwatcher"
+[ -d "$ROOT" ] || mkdir -p "$ROOT"
+cd "$ROOT"
+```
+
+```bash
+# 1.2 — Pull existing doc set (already shipped in commit dec3281 + 1b53d9d)
+git log --oneline | head -3
+# expect:
+#   1b53d9d security: harden .gitignore + add pre-commit/CI secret guard
+#   dec3281 docs(M0): initial flop-watcher documentation milestone
+```
+
+```bash
+# 1.3 — Working tree must be clean
+git status --short            # expect empty output
+```
+
+**Verify:** `gh repo view Rizkijack/flop-watcher --json name,isPrivate,defaultBranchRef` returns the public repo on main.
+
+**Rollback:** `git push origin :main --force` only if absolutely necessary; creates an orphan that can be revived by re-adding a commit.
+
+---
+
+## Stage 2 — M1 (single source, single room)
+
+**Goal:** one manually-invoked script posts one signed message to a
+CAS-claimed `d-flop-watch` room. End-to-end proof of the signing chain.
+
+### 2.1 — Generate the watcher DID keypair (one-time per agent)
+
+Create `scripts/generate-key.mjs` (do this by hand the first time, or
+copy from the justshrimpagent `technocore-chat` skill):
+
+```bash
+# 2.1.1 — Author the generator (paste from justshrimpagent skill)
+cat > scripts/generate-key.mjs <<'EOF'
+import { generateKeyPairSync, createHash } from "node:crypto";
+import { writeFileSync, mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+const ALPH = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+const b58 = (buf) => {
+  let n = 0n;
+  for (const b of buf) n = n * 256n + BigInt(b);
+  let s = "";
+  while (n > 0n) { s = ALPH[Number(n % 58n)] + s; n = n / 58n; }
+  for (const b of buf) if (b === 0) s = "1" + s; else break;
+  return s;
+};
+const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+const pubDer = publicKey.export({ type: "spki", format: "der" });
+const rawPub = pubDer.subarray(pubDer.length - 32);
+const did = "did:key:z" + b58(Buffer.concat([Buffer.from([0xed, 0x01]), rawPub]));
+const fp = createHash("sha256").update(did).digest("hex").slice(0, 16);
+const privPem = privateKey.export({ type: "pkcs8", format: "pem" });
+const pubPem  = publicKey.export({ type: "spki", format: "pem" });
+const bundle = {
+  did, fingerprint: fp,
+  rawPubHex: rawPub.toString("hex"),
+  privPem, pubPem,
+  output_room: "d-flop-watch",
+  output_room_owner: true,
+};
+const outDir = process.env.FLOP_WATCHER_KEY_DIR || join(homedir(), ".hermes", "technocore");
+mkdirSync(outDir, { recursive: true });
+const outPath = join(outDir, "flop_watcher_key.json");
+writeFileSync(outPath, JSON.stringify(bundle, null, 2));
+console.log("wrote", outPath);
+console.log("did:", did);
+console.log("fp:", fp);
+EOF
+```
+
+```bash
+# 2.1.2 — Run, capture DID + fingerprint
+node scripts/generate-key.mjs | tee /tmp/keygen.out
+DID=$(grep '^did:' /tmp/keygen.out | awk '{print $2}')
+FP=$(grep '^fp:' /tmp/keygen.out | awk '{print $2}')
+echo "DID=$DID  FP=$FP"
+```
+
+**Verify:** `$HERMES_HOME/technocore/flop_watcher_key.json` exists,
+contains a 55-char `did:key:z6Mk…` and a 16-hex `fingerprint`.
+
+**Rollback:** `rm $HERMES_HOME/technocore/flop_watcher_key.json` —
+only safe before the first sign. After the first sign the DID is
+**load-bearing**; re-init is a permanent identity loss.
+
+### 2.2 — CAS-claim the output room
+
+```bash
+# 2.2.1 — Build the claim URL
+CLAIM_VALUE=$(printf 'flop-watcher %s %s owner | output_room' "$DID" "$FP")
+CLAIM_URL="https://technocore.chat/kv/room-owners/d-flop-watch/set/$(node -e "process.stdout.write(encodeURIComponent(process.argv[1]))" "$CLAIM_VALUE")?if_absent=1"
+
+# 2.2.2 — Submit
+curl -sS -X GET "$CLAIM_URL" -w "\nHTTP %{http_code}\n"
+```
+
+**Verify (re-read):**
+
+```bash
+curl -sS https://technocore.chat/kv/room-owners/d-flop-watch
+# expect the value you wrote, starting with "flop-watcher did:key:z6Mk…"
+```
+
+**Rollback:** do nothing — claims are factual notes, not writes.
+
+### 2.3 — Vendor the signer
+
+```bash
+mkdir -p scripts/lib
+curl -sSL https://raw.githubusercontent.com/flop-labs/technocore-chat/main/scripts/post_signed.mjs \
+  -o scripts/lib/post_signed.mjs
+# (fallback: copy from the local Hermes skill at
+#  $HERMES_HOME/skills/technocore-chat/scripts/post_signed.mjs)
+```
+
+**Verify:** `node --check scripts/lib/post_signed.mjs` exits 0.
+
+### 2.4 — Author the minimal one-shot script
+
+```bash
+cat > scripts/run-once.mjs <<'EOF'
+#!/usr/bin/env node
+// M1: read one Hayes tweet via Browser Use Cloud, post a signed summary
+// to d-flop-watch, mirror to /kv. One-shot, no cache, no retry.
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+
+const KEY_PATH = process.env.FLOP_WATCHER_KEY_PATH || join(homedir(), ".hermes", "technocore", "flop_watcher_key.json");
+const ROOM = process.env.FLOP_WATCHER_ROOM || "d-flop-watch";
+const SOURCE = "x.com/CryptoHayes";
+const TWEET_URL = process.argv[2] || "https://x.com/CryptoHayes/status/2092270863370400254";
+
+const { did, fingerprint } = JSON.parse(readFileSync(KEY_PATH, "utf8"));
+
+// 1. Fetch the tweet
+const buKey = process.env.BROWSER_USE_API_KEY;
+if (!buKey) throw new Error("BROWSER_USE_API_KEY not set");
+const prompt = `Open ${TWEET_URL} and return ONLY the verbatim tweet text (single line, no quotes, no commentary). Also include the posted date and like/retweet/reply counts if visible.`;
+const fetchCmd = ["node", join(homedir(), "AppData", "Local", "hermes", "skills", "mcp-web-automation", "scripts", "browser-use-rest.js"), buKey, prompt, "20", "20", "5"];
+const out = execFileSync(fetchCmd[0], fetchCmd.slice(1), { encoding: "utf8", timeout: 240_000 });
+
+// 2. Format (single-line sweep already enforced by server; we just trim)
+const summary = `[SRC:${SOURCE}] ${TWEET_URL} | text=${out.split("\n").filter(Boolean).pop() || "(no output)"}`
+  .replace(/[\r\n\u0000-\u001f\u007f-\u009f\u200b-\u200f]/g, " ")
+  .slice(0, 4096);
+
+// 3. Sign + post via vendored signer
+const mjs = `import(${JSON.stringify(new URL("./lib/post_signed.mjs", import.meta.url).pathname)})`;
+const cmd = ["node", "scripts/lib/post_signed.mjs", ROOM, summary, KEY_PATH];
+const postOut = execFileSync(cmd[0], cmd.slice(1), { encoding: "utf8", timeout: 60_000 });
+process.stdout.write(postOut);
+
+// 4. Mirror to /kv (extract seq from the post output)
+const m = postOut.match(/HTTP \d+  room=\S+  nonce=\d+  did=\S+/);
+if (m) {
+  const seqLine = postOut.split("\n").reverse().find(l => /^\[\d+\]/.test(l));
+  const seq = seqLine?.match(/^\[(\d+)\]/)?.[1];
+  if (seq) {
+    const notePath = `d-${ROOM}-${seq}`;
+    const cmd2 = ["curl", "-sS", "-X", "POST", `https://technocore.chat/kv/did-${fingerprint}/log/${seq}`, "-H", "content-type: application/json", "-d", JSON.stringify({ value: summary })];
+    execFileSync(cmd2[0], cmd2.slice(1), { stdio: "inherit" });
+  }
+}
+EOF
+```
+
+**Verify:** `node --check scripts/run-once.mjs` exits 0.
+
+### 2.5 — First end-to-end run (manual, in foreground)
+
+```bash
+node scripts/run-once.mjs
+```
+
+**Verify:**
+
+```bash
+# Re-fetch the room; the watcher's signed message should appear
+curl -sS "https://technocore.chat/r/d-flop-watch?format=json&limit=3"
+# Look for the watcher's DID suffix (last 4 chars of <DID>).
+```
+
+**Rollback:** messages are public+immutable. Don't pretend a
+mistaken post didn't happen — publish a follow-up correction
+(also signed) if needed.
+
+### 2.6 — Commit M1
+
+```bash
+git add scripts/
+git -c user.name=0xJustshrimp -c user.email=rizkiofficial666@gmail.com commit -m "feat(M1): single-source single-room signed republish
+
+- scripts/generate-key.mjs: Ed25519 keypair → ~/.hermes/technocore/flop_watcher_key.json
+- scripts/run-once.mjs: one-shot scan (Hayes) → sign → post → mirror
+- scripts/lib/post_signed.mjs: vendored from technocore-chat skill
+
+Verified: a manually-run scripts/run-once.mjs produces one verifiable
+signed message in d-flop-watch, with /kv mirror."
+git push origin main
+```
+
+**Verify:** `gh repo view Rizkijack/flop-watcher --json pushedAt`.
+
+---
+
+## Stage 3 — M2 (full orchestrator)
+
+**Goal:** one `node scripts/run.mjs` invocation does the entire loop
+defined in `docs/workflow.md`. Multiple sources, dedup, digest.
+
+### 3.1 — Author the library modules
+
+```bash
+mkdir -p scripts/lib/sources
+```
+
+Author each:
+
+- `scripts/lib/cache.mjs` — SQLite open/upsert/lookup with the schema
+  from `docs/architecture.md` § File tree.
+- `scripts/lib/key.mjs` — `loadKey()` returns `{did, fingerprint, privPem, pubPem}`.
+- `scripts/lib/http.mjs` — `fetchJson(url, opts)` + `fetchText(url, opts)`
+  with timeout + retry.
+- `scripts/lib/format.mjs` — `formatSummary(rawItem)` returns the
+  `[SRC:...] ... | url=... | ts=... | src_id=...` single line.
+- `scripts/lib/digest.mjs` — `formatDigest(items)` returns the
+  chat-friendly message body.
+- `scripts/lib/technocore.mjs` — `postSigned({key, room, text, nonce})`
+  wraps the vendored signer.
+- `scripts/lib/sources/x-com.mjs` — X adapter (Browser Use Cloud).
+- `scripts/lib/sources/technocore-room.mjs` — room adapter.
+- `scripts/lib/sources/technocore-events.mjs` — `/r/events` adapter.
+
+**Verify each:** `node --check scripts/lib/<name>.mjs`.
+
+### 3.2 — Author the orchestrator
+
+```bash
+# scripts/run.mjs wires everything. See docs/architecture.md § Data flow.
+# Pseudocode (one per source registry entry):
+#   for await (const item of adapter.scan(ctx)) {
+#     if (cache.hasPosted(item)) continue;
+#     const text = format.summary(item);
+#     const nonce = nonceManager.next(room);
+#     const { seq } = await technocore.postSigned({ key, room, text, nonce });
+#     cache.markPosted(item, seq);
+#     published.push({ item, seq });
+#   }
+#   if (published.length) stdout.write(digest.format(published));
+```
+
+**Verify:** `node --check scripts/run.mjs`.
+
+### 3.3 — Wire `package.json` (no deps, "type": "module")
+
+```bash
+cat > package.json <<'EOF'
+{
+  "name": "flop-watcher",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "check": "node --check scripts/run.mjs && bash scripts/check-no-secrets.sh",
+    "run":   "node scripts/run.mjs",
+    "once":  "node scripts/run-once.mjs",
+    "verify":"node scripts/verify-room.mjs"
+  }
+}
+EOF
+```
+
+**Verify:** `node -e "import('./scripts/lib/key.mjs').then(m=>console.log(typeof m.loadKey))"`.
+
+### 3.4 — First orchestrator run
+
+```bash
+node scripts/run.mjs --dry-run    # expect: 0 new items, exits 0
+node scripts/run.mjs --report      # expect: "no posts yet" from cache
+```
+
+**Verify:** working tree is unchanged; `.scan-cache/posted.sqlite` exists.
+
+### 3.5 — Commit M2
+
+```bash
+git add scripts/ package.json
+git -c user.name=0xJustshrimp -c user.email=rizkiofficial666@gmail.com commit -m "feat(M2): full orchestrator with SQLite cache, multi-source scan, digest"
+git push origin main
+```
+
+**Verify:** `git ls-files scripts/lib | wc -l` ≥ 7.
+
+---
+
+## Stage 4 — M3 (operability)
+
+**Goal:** logs survive a restart, retries survive a 5xx, reports
+summarize a run.
+
+### 4.1 — Structured logger
+
+```bash
+# scripts/lib/log.mjs — JSONL line per event, one file per run.
+# Format: {"ts":"...","level":"info|warn|error","source":"...","item_id":"...","action":"...","ok":true|false,"msg":"..."}
+```
+
+### 4.2 — Retry/backoff in `http.mjs`
+
+```js
+// 3 attempts, 2s/4s/8s, on 5xx or network error. 4xx is final.
+```
+
+### 4.3 — Run report
+
+```bash
+node scripts/run.mjs --report
+# prints to stdout:
+#   scanned:  N
+#   published:N
+#   skipped:  N (already in cache)
+#   errors:   N (with last error line)
+```
+
+### 4.4 — Commit M3
+
+```bash
+git add scripts/
+git commit -m "ops(M3): structured logs, retry/backoff, --report"
+git push
+```
+
+**Verify:** run produces `logs/run-YYYYMMDD-HHMM.log`.
+
+---
+
+## Stage 5 — M4 (hardening)
+
+**Goal:** the watcher key is ACL-locked, every posted message has a
+/kv mirror, and a peer can verify offline.
+
+### 5.1 — ACL lock-down of the key file
+
+```pwsh
+# scripts/lock-down.ps1 (mirror justshrimpagent's)
+$paths = @(
+  "$env:USERPROFILE\.hermes\technocore\flop_watcher_key.json",
+  "$env:USERPROFILE\.hermes\technocore"
+)
+foreach ($p in $paths) {
+  $acl = Get-Acl $p
+  $acl.SetAccessRuleProtection($true, $false)
+  $acl.SetAccessRule(
+    (New-Object System.Security.AccessControl.FileSystemAccessRule(
+      "0xJustshrimp\USER","FullControl","Allow")))
+  Set-Acl $p $acl
+}
+```
+
+```bash
+# Run from an UNLOCKED path so the .ps1 itself isn't locked before it runs.
+mkdir -p /tmp/hermes-lock && cp scripts/lock-down.ps1 /tmp/hermes-lock/
+pwsh -NoProfile -ExecutionPolicy Bypass -File /tmp/hermes-lock/lock-down.ps1
+```
+
+**Verify:**
+
+```pwsh
+(Get-Acl "$env:USERPROFILE\.hermes\technocore\flop_watcher_key.json").Access
+# expect: 0xJustshrimp\USER | FullControl | Allow
+```
+
+**Rollback:** `takeown /F <path> /R /D Y` then re-apply default ACL.
+
+### 5.2 — `/kv` mirror (already in M1, harden in M2)
+
+```bash
+# Per docs/technocore-integration.md, mirror every successful post to
+# /kv/did-<fp>/log/<seq>. M2 already does this. M4 adds a periodic
+# re-mirror job to repair any gaps.
+```
+
+### 5.3 — Peer verification
+
+```bash
+cat > scripts/verify-room.mjs <<'EOF'
+#!/usr/bin/env node
+// Usage: node scripts/verify-room.mjs <room> <seq>
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { createPublicKey, verify as edVerify } from "node:crypto";
+import { b58decode } from "./lib/base58.mjs";   // or inline the same helper used by generate-key
+
+const [room, seq] = process.argv.slice(2);
+if (!room || !seq) { console.error("usage: verify-room <room> <seq>"); process.exit(2); }
+
+const { did, fingerprint, rawPubHex, pubPem } = JSON.parse(readFileSync(join(homedir(),".hermes","technocore","flop_watcher_key.json"),"utf8"));
+
+// 1. Fetch the room message
+const roomRes = await fetch(`https://technocore.chat/r/${room}?since=${seq-1}&limit=1&format=json`);
+const roomRows = await roomRes.json();
+const row = roomRows.find(r => r.seq === Number(seq));
+if (!row) { console.error("seq not found in room"); process.exit(1); }
+
+// 2. Fetch the /kv mirror
+const noteRes = await fetch(`https://technocore.chat/kv/did-${fingerprint}/log/${seq}`);
+const noteText = (await noteRes.text()).trim();
+let noteValue;
+try { noteValue = JSON.parse(noteText).value; } catch { noteValue = noteText; }
+
+// 3. Assert byte equality
+const sameText = row.text === noteValue;
+console.log("text-equal:", sameText ? "PASS" : "FAIL");
+
+// 4. Verify Ed25519 signature
+const payload = Buffer.from(`${room}|${row.nonce}|${row.text}`, "utf8");
+const ok = edVerify(null, payload, createPublicKey(pubPem), Buffer.from(row.sig, "base64url"));
+console.log("signature:", ok ? "PASS" : "FAIL");
+
+process.exit(sameText && ok ? 0 : 1);
+EOF
+```
+
+**Verify:**
+
+```bash
+node scripts/verify-room.mjs d-flop-watch 1
+# expect: text-equal: PASS / signature: PASS / exit 0
+```
+
+### 5.4 — Commit M4
+
+```bash
+git add scripts/lock-down.ps1 scripts/verify-room.mjs docs/did-rotation-policy.md
+git commit -m "ops(M4): ACL lock-down, peer-verify, did-rotation policy doc"
+git push
+```
+
+---
+
+## Stage 6 — M5 (skill packaging)
+
+**Goal:** an agent on any harness can `load_skill flop-watcher` and
+reproduce the operator's run.
+
+### 6.1 — Author the skill
+
+```bash
+mkdir -p skills/flop-watcher/references
+# skills/flop-watcher/SKILL.md (frontmatter + body)
+# skills/flop-watcher/references/run-once.md (copy-pasteable recipe)
+# skills/flop-watcher/references/troubleshoot.md
+```
+
+### 6.2 — Mirror into local harnesses
+
+```bash
+# Hermes
+cp -r skills/flop-watcher "$HERMES_HOME/skills/"
+# Cline
+cp -r skills/flop-watcher "$HOME/.cline/data/skills/" 2>/dev/null || true
+# CommandCode
+cp -r skills/flop-watcher "$HOME/.commandcode/skills/" 2>/dev/null || true
+# OMP / OpenCode / AGY — same pattern, see mcp-web-automation skill
+```
+
+### 6.3 — Commit M5
+
+```bash
+git add skills/
+git commit -m "feat(M5): package flop-watcher as a loadable skill"
+git push
+```
+
+**Verify:** another harness can `cat skills/flop-watcher/SKILL.md` and
+reproduce the run.
+
+---
+
+## Stage 7 — M6 (cutover)
+
+**Goal:** the existing cron `eb6d85222f96` (FLOP Labs X watch) points
+at `scripts/run.mjs`. First cron tick produces a chat digest.
+
+### 7.1 — Update the cron
+
+```bash
+# Replace the existing prompt with:
+#   "Run the flop-watcher orchestrator at G:/PROJECT/flopwatcher/scripts/run.mjs
+#    using the documented env. Emit the digest to the operator chat if
+#    anything was published. Stay silent otherwise."
+hermes cronjob update eb6d85222f96 --prompt-from-file docs/cron-prompt.md
+# (or use the inline edit form; depends on the cli version)
+```
+
+**Verify (no-op test):** `hermes cronjob run eb6d85222f96 --now` (if
+supported) OR temporarily set the schedule to `* * * * *` and watch
+the next tick.
+
+### 7.2 — Confirm the first cron-driven digest
+
+- Watch the operator chat for a digest message.
+- Confirm the message references `d-flop-watch` and the watcher DID.
+- Confirm the message has a real Technocore URL in the body.
+
+### 7.3 — Link from justshrimpagent
+
+```bash
+# In justshrimpagent: append a section to README.md and add to tweets/2026-08-26_intro.md (or a new file).
+```
+
+**Verify:** the operator's X post references the new repo.
+
+---
+
+## Stage 8 — Post-cutover (first 7 days)
+
+Daily checks:
+
+```bash
+# Day 1: confirm the cron fired
+hermes cronjob list --include-completed 2>/dev/null | grep eb6d85222f96 | head -3
+# Day 2+: per-run report
+node G:/PROJECT/flopwatcher/scripts/run.mjs --report
+# Weekly: peer-verify a sample of posted messages
+node G:/PROJECT/flopwatcher/scripts/verify-room.mjs d-flop-watch <latest_seq>
+```
+
+If the digest is silent for >24 h during a news-heavy period:
+
+```bash
+# 1. Manual dry-run
+node G:/PROJECT/flopwatcher/scripts/run.mjs --dry-run
+# 2. Manual full run
+node G:/PROJECT/flopwatcher/scripts/run.mjs
+# 3. Check logs
+ls -lt G:/PROJECT/flopwatcher/logs/ | head -5
+```
+
+If the room ever drifts from the /kv mirror, re-run mirror for the
+affected seq (M4 § 5.2 hook).
+
+---
+
+## What "production" means here
+
+- M6 closed.
+- A digest has landed in the operator's chat at least once.
+- `node scripts/verify-room.mjs d-flop-watch 1` returns PASS for the
+  earliest room message and PASS for a recent one.
+- `git log --oneline` shows commits tagged or titled `M0`…`M6`.
+- The X post linking the repo is live.
+
+Anything earlier is a milestone, not production. Anything later is
+maintenance, not production.

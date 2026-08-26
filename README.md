@@ -65,6 +65,7 @@ Apache-2.0. See [LICENSE](./LICENSE).
 - [`docs/security-model.md`](./docs/security-model.md) — key & secrets handling
 - [`docs/operations.md`](./docs/operations.md) — runbook (cron, logs, recovery)
 - [`docs/contributing.md`](./docs/contributing.md) — how to extend safely
+- [`docs/production-runbook.md`](./docs/production-runbook.md) — step-by-step build, M0→M6
 - [`docs/CHANGELOG.md`](./docs/CHANGELOG.md) — release notes
 
 ## Repository layout
@@ -82,6 +83,7 @@ flop-watcher/
 │   ├── security-model.md
 │   ├── operations.md
 │   ├── contributing.md
+│   ├── production-runbook.md
 │   └── CHANGELOG.md
 ├── scripts/                      ← (M1+) Node 18+, no deps
 │   └── (see implementation-plan.md)

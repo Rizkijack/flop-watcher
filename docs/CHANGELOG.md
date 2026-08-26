@@ -7,9 +7,12 @@ Format: <https://keepachangelog.com/en/1.1.0/>.
 
 ### Added
 - M0: full doc set (README, workflow, implementation-plan, architecture,
-  technocore-integration, security-model, operations, contributing, this changelog).
+  technocore-integration, security-model, operations, contributing,
+  production-runbook, this changelog).
 - Repo skeleton: `LICENSE` (Apache-2.0), `.gitignore`, `docs/`,
   `scripts/`, `skills/`.
+- Pre-commit / CI secret guard: `scripts/check-no-secrets.sh` (verified
+  PASS on clean tree, FAIL on `ed25519_key.json` / `.env` / `*.pem`).
 
 ### Pending
 - M1: single-source, single-room minimal script.
