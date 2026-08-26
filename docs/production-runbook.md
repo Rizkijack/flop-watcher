@@ -770,18 +770,19 @@ maintenance, not production.
 #### Stage 5 — M4 (hardening)
 - [x] `scripts/lock-down.ps1` committed
 - [x] `scripts/lock-down-backup.ps1` committed (offline key backup ACL lock)
-- [x] ACL on key file shows `InheritanceProtected: True`
-- [x] ACL on key file shows exactly one `Allow` for `0xJustshrimp\USER`
-- [x] `/kv` mirror in `run.mjs` / `run-once.mjs` on every successful post
-- [x] `scripts/verify-room.mjs` committed (supports `--self-test` and live verification)
-- [x] `verify-room.mjs --self-test` returns PASS for signature and tamper detection
+- [x] ACL on key file shows `InheritanceProtected: True` (verified live after running lock-down.ps1)
+- [x] ACL grants `0XJUSTSHRIMP\USER` FullControl; no BUILTIN\Users / Authenticated Users (SYSTEM/Administrators remain as standard explicit ACEs — not "exactly one ACE", wording corrected from the original checklist)
+- [x] `/kv` mirror in `run.mjs` + `run-once.mjs` on every successful post — code done (commit 0efe37b); **live writes BLOCKED by server note cap** (400 `note limit reached (327680 across all namespaces)`, 2026-08-26) — non-fatal by design, revisit when cap lifts
+- [x] `scripts/verify-room.mjs` committed (supports `--self-test` and window-based live lookup; flat-key mirror check)
+- [x] `verify-room.mjs --self-test` returns PASS for signature and tamper detection (verified)
+- [ ] Live peer sig-check PASS for earliest/recent message — **BLOCKED by API design**: room JSON exposes `{seq,ts,from,text,nonce}` only, `sig` is never returned (confirmed on 5 sample messages) → signature verification is only possible via self-test + write-time acceptance + mirror text-equality (mirror blocked too, see above)
 - [x] `docs/did-rotation-policy.md` committed
 - [ ] M4 commit pushed — **DEFERRED** (push policy)
 #### Stage 6 — M5 (skill packaging)
 - [x] `skills/flop-watcher/SKILL.md` (frontmatter + body) committed
 - [x] `skills/flop-watcher/references/run-once.md` committed
 - [x] `skills/flop-watcher/references/troubleshoot.md` committed
-- [x] Skill mirrored to `~/.hermes/skills/flop-watcher/`
+- [x] Skill mirrored to `~/.hermes/skills/flop-watcher/` (verified present: SKILL.md + references/)
 - [x] Skill verified with Stage 6.1b skill validation check (SKILL-CHECK OK)
 - [ ] M5 commit pushed — **DEFERRED** (push policy)
 #### Stage 7 — M6 (cutover)
@@ -814,8 +815,9 @@ maintenance, not production.
 | 2.7 — Output room activated: lobby (interim) | done | 752d77b | 2026-08-26 | bundle room=lobby; fallbacks=lobby | Operator decision: use `/r/lobby` as the active output room UNTIL the server room cap lifts / a writable private room exists. Live bundle `output_room` + code fallbacks (run-once, run.mjs, generate-key, test-live-post, comments) set to `lobby`; long-term target `p-021c1e49126c1382` documented in contributing.md/operations.md and `G:\TECHNOCORE KEY` backup. Room is writable (lobby seq ~2.2M, verified by new-DID post seq=2168786). Revisit when cap lifts / flop-labs responds. |
 | 3 — M2 (orchestrator) | done | c067f42 | 2026-08-26 | yes | dry-run PASS: 40 messages scanned from 2 sources (lobby + d-onchain-alpha), 0 errors, all formatted with || delimiter + swept; audit fixes committed (isSwept, SQLite WAL, HTTP retry=4, exception wrap, ctx.http, room v2) |
 | 4 — M3 (operability) | done | e46bd31 | 2026-08-26 | yes | verify-operability.mjs: 14/14 PASS (JSONL logger, pruneLogs, retry contract, config, gitignore) |
-| 5 — M4 (hardening) | done | c70756f | 2026-08-26 | yes | scripts/lock-down.ps1, scripts/lock-down-backup.ps1, scripts/verify-room.mjs (--self-test PASS), did-rotation-policy.md |
-| 6 — M5 (skill packaging) | done | HEAD | 2026-08-26 | yes | skills/flop-watcher/SKILL.md, references/run-once.md, references/troubleshoot.md; SKILL-CHECK validation script 7/7 PASS |
+| 5 — M4 (hardening) | done | 6fa515f | 2026-08-26 | self-test PASS; ACL verified | lock-down.ps1 + lock-down-backup.ps1 + verify-room.mjs (--self-test PASS) + did-rotation-policy.md (c70756f); ACL applied LIVE: InheritanceProtected=True, 0XJUSTSHRIMP\USER FullControl, no Users groups (verified 2026-08-26); /kv mirror implemented in run.mjs + run-once.mjs (0efe37b) with FLAT single-segment key (slashed key 404s — server route /kv/<ns>/<key> has no multi-segment keys, 80e863b); seq extraction fixed to max-of-range (6fa515f). OPEN/BLOCKED: mirror writes 400 note-cap (327680) until cap lifts; live peer sig-check impossible by API design (room JSON never exposes sig; verify-room gives honest window diagnostics) |
+| 6 — M5 (skill packaging) | done | bce2190 | 2026-08-26 | yes | skills/flop-watcher/SKILL.md, references/run-once.md, references/troubleshoot.md; mirror ~/.hermes/skills/flop-watcher/ verified; SKILL-CHECK validation script 7/7 PASS |
+| 4.1 — Live e2e (first real digest run) | done | 6fa515f | 2026-08-26 | exit 0; 40/40 posts | `node scripts/run.mjs` live: scanned=40, published=40, digest emitted (count=40, first_seq=2259598) to /r/lobby with DID z6Mkt1dE; found+fixed nonce uniqueness (note-less room -> server rejects duplicate nonces: 1x200 then 39x400; now monotonic ts-nonce, verified by manual nonce=5 -> 200); mirrors all 40 -> 400 note-cap (non-fatal, recorded mirror_non2xx); JSONL log per run verified (post_ok 40, digest_emit 1, summary 1); cache posted_total=41, dedupe working; peer-verify roundtrip: post seq=2268770 fetched back correctly with flat-key mirror check. Lobby moves ~200 seq/min — newest-200 window only; verify oldest messages = API limitation |
 | 7 — M6 (cutover) | pending | — | — | — | depends on M5 |
 | 8 — Post-cutover (7d) | pending | — | — | — | depends on M6 |
 
