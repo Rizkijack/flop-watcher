@@ -40,6 +40,7 @@ import { openCache } from "./lib/cache.mjs";
 import { formatSummary } from "./lib/format.mjs";
 import { formatDigest } from "./lib/digest.mjs";
 import { postSigned } from "./lib/technocore.mjs";
+import { openRunLog } from "./lib/log.mjs";
 import { fetchJson, fetchText } from "./lib/http.mjs";
 
 import * as xCom from "./lib/sources/x-com.mjs";
