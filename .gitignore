@@ -147,6 +147,9 @@ __pycache__/
 .gitattributes
 .gitmodules
 
+# → Internal policy note — KITCHEN SECRET. Never commit to the public repo.
+docs/AGENT-COORDINATION.md
+
 # ============================================================================
 # Self-check guard (a tracked file that ensures the project ENFORCES its
 # own .gitignore at every clone. The script `scripts/check-no-secrets.sh`
