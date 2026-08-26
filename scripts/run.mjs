@@ -267,14 +267,16 @@ for await (const item of iterateSources()) {
     msg: `seq=${result.seq} room=${room}`,
   });
 
-  // M4: mirror every successful post to /kv/did-<fp2>/<fp-rest14>/log/<seq>
-  // (sharded namespace per upstream v0.8.0, same scheme as run-once.mjs §4).
+  // M4: mirror every successful post to /kv/did-<fp2>/<fp-rest14>-log-<seq>.
+  // The key MUST be a single path segment — the server's /kv/<ns>/<key>
+  // route has no multi-segment keys (a slashed key 404s at route level,
+  // observed 2026-08-26). 'log' is flattened into the key name.
   // NON-FATAL by design: the room post is the source of truth; a mirror
   // failure must not fail or retry the run.
   if (result.seq !== null) {
     const seq = String(result.seq);
     const noteNs = `did-${key.fingerprint.slice(0, 2)}`;
-    const noteKey = `${key.fingerprint.slice(2)}/log/${seq}`;
+    const noteKey = `${key.fingerprint.slice(2)}-log-${seq}`;
     try {
       const mirror = await postSetUnsigned({
         ns: noteNs,

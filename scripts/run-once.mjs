@@ -172,14 +172,15 @@ if (!String(result.status).startsWith("2")) {
 }
 
 // --- 4. Best-effort mirror to /kv via the unsigned note lane.
-//     Use the sharded namespace per upstream v0.8.0:
-//     ns = did-<fp2>, key = <fp-rest14>/log/<seq>.
+//     Flat single-segment key: /kv/<ns>/<key> has no multi-segment keys
+//     (slashed key 404s at route level; format aligned 2026-08-26).
+//     ns = did-<fp2>, key = <fp-rest14>-log-<seq>.
 //     A failure here logs but does not fail the run — the room post
 //     is the source of truth.
 if (result.seq !== null) {
   const seq = String(result.seq);
   const noteNs = `did-${fingerprint.slice(0, 2)}`;
-  const noteKey = `${fingerprint.slice(2)}/log/${seq}`;
+  const noteKey = `${fingerprint.slice(2)}-log-${seq}`;
   try {
     const mirror = await postSetUnsigned({
       ns: noteNs,

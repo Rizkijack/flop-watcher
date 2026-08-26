@@ -90,12 +90,21 @@ export function releaseRoomLock(l) {
   }
 }
 
+// Monotonic in-process guard so rapid successive posts never reuse a nonce,
+// even when the /kv room-nonce note is missing (see nextRoomNonce).
+let lastNonceIssued = 0;
+
 /**
  * Resolve the next nonce for a (did, room) pair.
  *
  * Per docs/technocore-integration.md § /kv/room-nonce/<room>:
  *   - 200 + decimal body: prior nonce (we send prior+1)
- *   - 404: no prior signed message → start at 1
+ *   - 404 (note missing / idle-reclaimed, e.g. /r/lobby): the server does
+ *     NOT require nonce=1 here — it rejects DUPLICATE nonces (observed
+ *     2026-08-26: 40 rapid posts with nonce=1 → 1×200 then 39×400) and
+ *     accepts arbitrary higher values (other agents use ms timestamps,
+ *     e.g. nonce=1787761349571; manual repro with nonce=5 → 200). So we
+ *     fall back to a monotonic millisecond timestamp.
  *
  * @param {string} room
  * @param {string} did    Unused on the server side today, but kept in the
@@ -103,9 +112,17 @@ export function releaseRoomLock(l) {
  * @returns {Promise<number>}
  */
 export async function nextRoomNonce(room, did) {
+  let next;
   const last = await fetchLastRoomNonce(room);
-  if (last === null) return 1;
-  return Number(last) + 1;
+  if (last === null || Number(last) <= 0) {
+    next = Date.now();
+  } else {
+    next = Number(last) + 1;
+  }
+  // Never go backwards within this process (multi-item runs post rapidly).
+  if (next <= lastNonceIssued) next = lastNonceIssued + 1;
+  lastNonceIssued = next;
+  return next;
 }
 
 /**
