@@ -36,8 +36,12 @@ case "$SCOPE" in
     ylw "Scanning staged files (${#FILES[@]})..."
     ;;
   --all)
-    mapfile -t FILES < <(find . -type f -not -path './.git/*' | sed 's|^\./||')
-    ylw "Scanning every file in tree (${#FILES[@]})..."
+    # HonOUR .gitignore: combine tracked files + untracked files that are
+    # NOT gitignored. Plain `find .` was matching runtime/ignored artifacts
+    # (e.g. .scan-cache/posted.sqlite), a false positive that blocked push
+    # (P0-2). git ls-files --others --exclude-standard respects .gitignore.
+    mapfile -t FILES < <(git ls-files -c -o --exclude-standard)
+    ylw "Scanning tracked + non-ignored untracked files (${#FILES[@]})..."
     ;;
   *)
     mapfile -t FILES < <(git ls-files)
