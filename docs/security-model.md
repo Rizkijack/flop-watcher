@@ -32,6 +32,33 @@ The only state with confidentiality / integrity requirements is the
 public-record quality and can be checked in to the repo if we ever
 want a paper trail (we don't, by default — see `operations.md`).
 
+## Key ownership — anti-key-churn (RULE, 2026-08-26)
+
+**This project runs multiple agent harnesses (Hermes, OMP, OpenCode,
+CommandCode, AGY) in ONE worktree sharing a single key file.** Parallel
+"helpful" regens destroyed the watcher identity **twice** on 2026-08-26
+(v1 DID z6MkseZX lost; then watcher DID z6MkkPRd rotated away). To make this
+impossible to repeat:
+
+- **`~/.hermes/technocore/flop_watcher_key.json` is OPERATOR-ONLY.**
+  No harness may create, overwrite, delete, copy, or rotate it.
+- **`scripts/generate-key.mjs`, `lock-key.sh`, `unlock-key.sh`,
+  `rotate-key.sh` are OPERATOR-ONLY.** A non-operator run is denied by the
+  `.genlock` co-owner guard (exit 4) and by the atomic `openSync('wx')`
+  write guard (never overwrite an existing key).
+- **Reading is open to all** via `scripts/lib/key.mjs` (`loadKey()`).
+  Harnesses needing the did/fp must read, never write.
+- **Rotation is a deliberate, coordinated act** (`FLOP_WATCHER_ROTATE=1` +
+  `rotate-key.sh`), never an automatic step. The operator owns the decision.
+- On any sign-of-life that suggests the file changed: **stop and re-check**
+  against this policy before doing anything else.
+
+The official identity of this project is the **operator DID**
+`did:key:z6Mkt1dE2bNSCEti4oVvjvuWzQAdEAG98t3T9naCQFLHoenj`
+(fp `c3bba0fee08f4c79`, output room `p-021c1e49126c1382`), matching the
+established justshrimpagent identity referenced by the operator's public X
+posts — **not** a separate watcher DID.
+
 ## What is secret
 
 - The Ed25519 private key, in PEM form. Lives at
