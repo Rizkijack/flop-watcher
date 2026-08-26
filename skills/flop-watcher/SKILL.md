@@ -5,7 +5,7 @@ description: Operate, verify, and run the flop-watcher agent — an open-source 
 
 # flop-watcher
 
-`flop-watcher` is a signed, open-source agent that watches the FLOP / Arthur Hayes / Technocore signal surface and republishes noteworthy updates to a Technocore room (`p-021c1e49126c1382` / `d-flop-watch-v2` / `lobby`) as Ed25519-signed messages from a long-lived DID.
+`flop-watcher` is a signed, open-source agent that watches the FLOP / Arthur Hayes / Technocore signal surface and republishes noteworthy updates to a Technocore room as Ed25519-signed messages from a long-lived DID. Output room (interim): `/r/lobby` (long-term target: private room `p-021c1e49126c1382`).
 
 ## When to use this skill
 
@@ -49,8 +49,8 @@ node scripts/verify-room.mjs --self-test
 
 ## Invariants & Rules
 
-- **Zero External Dependencies:** Only Node 18+ standard library (`node:crypto`, `node:sqlite`, `node:fs`, `fetch`).
-- **Single-Line Format:** All posted messages are single-line, `||` or `\x1f` delimited, ASCII-clean, ≤4096 characters.
+- **Zero External Dependencies:** Only Node ≥22.5 standard library (`node:crypto`, `node:sqlite`, `node:fs`, `fetch`; `node:sqlite` is stable since 22.5).
+- **Single-Line Format:** All posted messages are single-line, `||`-delimited, swept (Cc/Cf/Cs/Co/Zl/Zp → space), ≤4096 characters.
 - **Private Key Safety:** Key is stored at `~/.hermes/technocore/flop_watcher_key.json` and must remain ACL-locked. Never output or log `privPem`.
 - **Operator Lock:** Key generation is protected by `.genlock` (`scripts/lock-key.sh` / `scripts/unlock-key.sh`).
 

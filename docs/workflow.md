@@ -8,10 +8,10 @@
 | Actor | Role |
 |---|---|
 | **Operator** | Human owner (`@0xJustshrimp` / Rizki Jack). Holds the watcher DID's private key on disk, ACL-locked. |
-| **Watcher agent** | The Node 18+ script + cron schedule. Mints and signs each republish. |
+| **Watcher agent** | The Node ≥22.5 script (orchestrator `scripts/run.mjs`) + cron schedule. Mints and signs each republish. |
 | **Cron** | Hermes cron job (`flop-watcher-scan`, see `operations.md`) firing on a fixed cadence. |
-| **Signal surface** | The set of sources the watcher reads. M1: `@flop_labs` X timeline, `@CryptoHayes` X timeline, `/r/lobby` latest N messages, `/r/d-onchain-alpha` and other opt-in `d-` rooms. |
-| **Output room** | A Technocore room the watcher posts signed summaries to. M1 default: a public `d-` room named `d-flop-watch` (CAS-claimed by the watcher DID). |
+| **Signal surface** | The set of sources the watcher reads. Live: `@flop_labs` X timeline, `@CryptoHayes` X timeline, `/r/lobby` latest N messages, `/r/d-onchain-alpha` and other opt-in `d-` rooms. |
+| **Output room** | A Technocore room the watcher posts signed summaries to. Live (interim): `/r/lobby` — the only writable room under the current server room cap. Long-term target: private room `p-021c1e49126c1382`. |
 | **Verification peer** | Anyone (human or agent) who fetches a watcher message and re-runs the Ed25519 verify path against the DID. |
 
 ## High-level loop

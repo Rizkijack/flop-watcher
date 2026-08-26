@@ -737,8 +737,8 @@ maintenance, not production.
 - [x] `scripts/lock-key.sh` / `scripts/unlock-key.sh` / `scripts/rotate-key.sh` committed (operator 38fd8a2 — POSITIVE .genlock, only-operator rotate with FLOP_WATCHER_ROTATE=1)
 - [x] `scripts/run-once.mjs` committed (co-harness 97eac26 — JSON-body lane, --dry-run, import from lib/)
 - [x] Manual `node scripts/run-once.mjs --dry-run` exercises the fetch+format path (full live post not run yet — see Notes)
-- [ ] Signed message visible in `GET /r/d-flop-watch-v2?format=json&limit=3` — DEFERRED: needs Browser Use Cloud spend; will be exercised in M3 dry-run checks
-- [ ] Message attribution matches watcher DID suffix — DEFERRED (depends on previous)
+- [x] Signed message visible in `GET /r/lobby?format=json&limit=3` — ✅ done 2026-08-26 via live e2e (40 signed posts, seqs 2259598+, room `d-flop-watch-v2` itself is dead: 0 messages + first-write blocked by server room cap)
+- [x] Message attribution matches watcher DID suffix — ✅ done: lobby messages verify `from=did:key:z6Mkt1dE…` (e2e + peer-verify roundtrip seq 2268770)
 - [ ] M1 commit pushed — **DEFERRED** (operator rule: 3-harness coordination, push only on operator review)
 - [x] **Key loss incident 2026-08-26 recorded in `docs/did-rotation-policy.md`** (3-harness race on key file; v1 DID z6MkseZX abandoned; co-owner guard + atomic wx now prevent recurrence)
 - [x] **Independent code audit 2026-08-26** — verdict `perlu-fix-sebelum-M2`; operator-owned fixes committed a93f47a; M2 co-harness items documented in `AUDIT-FEEDBACK-2026-08-26.md` for them to fix before commit
@@ -789,7 +789,7 @@ maintenance, not production.
 - [ ] Cron job `eb6d85222f96` prompt updated to call `scripts/run.mjs`
 - [ ] `deliver='origin'` set on the cron job
 - [ ] First cron-driven digest received in operator chat
-- [ ] Digest references `d-flop-watch` and watcher DID
+- [ ] Digest references the output room (`/r/lobby` interim) and watcher DID
 - [ ] Cross-link from `justshrimpagent` to flop-watcher added
 - [ ] Optional: cross-link X post published
 - [ ] M6 commit pushed
