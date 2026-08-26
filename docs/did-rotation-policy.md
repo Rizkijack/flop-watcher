@@ -36,7 +36,23 @@ yet to protect.
 
 ## Backup
 
-Status mirrors `security-model.md` § Backup. Key file is ACL-locked; a DPAPI
-encrypted copy and a passphrased export are the target hardening steps.
+Status mirrors `security-model.md` § Backup. As of 2026-08-26:
+
+- **Canonical key:** `~/.hermes/technocore/flop_watcher_key.json` (ACL-locked
+  to operator-only; `scripts/lock-key.sh` sets `.genlock` + chmod 0400).
+- **Offline backup:** `G:\TECHNOCORE KEY\flop_watcher_key.json` — byte-identical
+  copy, sha256 `e578330ce2062f0b9a183a3301ed30a0fc8a22e1a53f608896115dfb4b5feee8`,
+  ACL-locked to operator-only via `scripts/lock-down-backup.ps1`
+  (inheritance off, `0XJUSTSHRIMP\USER:(F)` only). Target hardening for DPAPI
+  encrypted + passphrased export remains a future step, but a verified offline
+  copy now exists.
+
+## Official identity (2026-08-26)
+
+Per operator's public X posts (2092092249912021279, 2092328330322477511) and
+the justshrimpagent repo, this project's official identity is the **operator
+DID** `did:key:z6Mkt1dE2bNSCEti4oVvjvuWzQAdEAG98t3T9naCQFLHoenj`
+(fp `c3bba0fee08f4c79`, output room `p-021c1e49126c1382`) — not a separate
+watcher DID. See `security-model.md` § Key ownership for the operator-only rule.
 
 Last updated: 2026-08-26
