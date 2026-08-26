@@ -77,10 +77,11 @@ catalog).
    output room (you can still sign with the old key if you have
    access, OR ask the server to do nothing — the room is now
    unclaimable to you; the new key gets a new room).
-4. Create a new output room (current target: private room
-   `p-021c1e49126c1382`), claim it. NOTE: the server currently
-   rejects FIRST writes to rooms with no prior messages (room cap
-   10240 — see contributing.md § How to add a new output room).
+4. Create a new output room (INTERIM room: `/r/lobby`; long-term
+   target: private room `p-021c1e49126c1382`), claim it. NOTE: the
+   server currently rejects FIRST writes to rooms with no prior
+   messages (room cap 10240 — see contributing.md § How to add a
+   new output room).
 5. Update the run config to the new key path + room.
 6. Re-enable the cron.
 7. **Never re-init the new key in place** if you later recover the

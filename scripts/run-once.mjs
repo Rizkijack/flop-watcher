@@ -4,7 +4,7 @@
 //   1. fetches a single Hayes tweet via Browser Use Cloud (read-only)
 //   2. formats a single-line summary via lib/format.mjs (|| delimited, swept)
 //   3. signs the summary with the watcher DID
-//   4. POSTs to room `p-021c1e49126c1382` (or bundle.output_room) via the JSON-body lane
+//   4. POSTs to room `lobby` (or bundle.output_room) via the JSON-body lane
 //   5. mirrors the same text to /kv/did-<fp2>/<fp-rest14>/log/<seq>
 //      via the unsigned note lane (sharded namespace per upstream v0.8.0)
 //

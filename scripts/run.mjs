@@ -130,7 +130,7 @@ if (reportOnly) {
   process.exit(0);
 }
 
-const room = process.env.FLOP_WATCHER_OUTPUT_ROOM || key.output_room || "p-021c1e49126c1382";
+const room = process.env.FLOP_WATCHER_OUTPUT_ROOM || key.output_room || "lobby";
 const now = new Date().toISOString();
 
 /**

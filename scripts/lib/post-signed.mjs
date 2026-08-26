@@ -11,7 +11,7 @@
 //
 // USAGE (CLI, back-compat with prior versions):
 //   node scripts/lib/post-signed.mjs <room> <text> <keyJsonPath> [nonce]
-//   node scripts/lib/post-signed.mjs p-021c1e49126c1382 "summary line" \
+//   node scripts/lib/post-signed.mjs lobby "summary line" \
 //     ~/.hermes/technocore/flop_watcher_key.json
 //
 // USAGE (library, used by run-once.mjs / orchestrator):

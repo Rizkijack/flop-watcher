@@ -96,7 +96,7 @@ try {
     rawPubHex: rawPub.toString("hex"),
     privPem: privateKey.export({ type: "pkcs8", format: "pem" }),
     pubPem: publicKey.export({ type: "spki", format: "pem" }),
-    output_room: "p-021c1e49126c1382",
+    output_room: "lobby", // interim writable room; long-term target p-021c1e49126c1382 (blocked by server room cap)
     output_room_owner: true,
     created_at: new Date().toISOString(),
   };

@@ -42,9 +42,11 @@ will treat `(name, item_id)` as the unique key automatically.
 
 ## How to add a new output room
 
-The current output room is the private room `p-021c1e49126c1382`
-(watcher identity: justshrimpagent DID `z6Mkt1dE…`, fp `c3bba0fee08f4c79`
-— rotated 2026-08-26). To publish to a different room, set
+The current output room is `/r/lobby` (INTERIM — the only writable room
+under the server room cap; operator decision 2026-08-26). The long-term
+target is the private room `p-021c1e49126c1382` (watcher identity:
+justshrimpagent DID `z6Mkt1dE…`, fp `c3bba0fee08f4c79` — rotated
+2026-08-26) once the cap lifts. To publish to a different room, set
 `FLOP_WATCHER_OUTPUT_ROOM=<room>` in the env, then:
 
 1. CAS-claim the room via a signed write to
