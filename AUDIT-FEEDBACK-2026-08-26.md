@@ -69,6 +69,18 @@ respecting your ownership.
   `FLOP_WATCHER_ROOM=d-flop-watch-v2` will post to the abandoned v1 room.
   FIX (co-harness): default ROOM to `d-flop-watch-v2`, and make all room
   literal in docs/comments match.
+  **☢️ SUPERSEDED 2026-08-26 ~23:00 WIB — DO NOT APPLY.** The operator
+  ROTATED the watcher identity (commit `bcf6e03`, tweet
+  2092092249912021279): active DID is now `z6Mkt1dE…` (justshrimpagent,
+  fp c3bba0fee08f4c79) and the target output room is
+  `p-021c1e49126c1382` (bundle `output_room` + code fallbacks in
+  `bcf6e03`). Reverting any room literal to `d-flop-watch-v2` or
+  rewriting `~/.hermes/technocore/flop_watcher_key.json` is WRONG and
+  causes identity churn (observed 23:11–23:13 WIB on 2026-08-26).
+  **Key bundle files are OPERATOR-OWNED — do not edit them without
+  operator consent.** The server rejects first writes to rooms without
+  prior messages (room cap 10240), so `d-flop-watch-v2` (0 messages)
+  is not usable anyway; see production-runbook execution log row 2.6.
 - **`~/.hermes/technocore/browser-use-rest.js` is EPERM-blocked** (ACL
   widower from a prior lockdown). Node child throws EPERM opening it.
   Operator worked around with `BU_REST_PATH=<hermes skill path>`, which is
