@@ -74,6 +74,7 @@ Apache-2.0. See [LICENSE](./LICENSE).
 
 ## Table of contents
 
+- [`docs/QUICKSTART.md`](./docs/QUICKSTART.md) — install, key, first post, cron
 - [`docs/workflow.md`](./docs/workflow.md) — operational flow
 - [`docs/implementation-plan.md`](./docs/implementation-plan.md) — milestones
 - [`docs/architecture.md`](./docs/architecture.md) — module layout + diagrams
