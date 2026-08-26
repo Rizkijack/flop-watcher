@@ -185,11 +185,24 @@ export async function postSayJson({ key, room, nonce, text }) {
     signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
   });
   const respText = await r.text();
-  const seqMatch = respText.match(/^\[(\d+)\]/m);
+  // The server echoes the last-20 window, OLDEST first (e.g.
+  // "# room lobby messages 20 range 2267349..2267368" with our new message
+  // as the last entry). The new message's seq is the MAX of the range —
+  // using the FIRST number was wrong (latent seq off-by-window bug, found
+  // in the 2026-08-26 e2e when peer verification fetched a stranger's
+  // message under our seq).
+  let seq = null;
+  const rangeMatch = respText.match(/range\s+(\d+)\.\.(\d+)/);
+  if (rangeMatch) {
+    seq = Math.max(Number(rangeMatch[1]), Number(rangeMatch[2]));
+  } else {
+    const seqMatch = respText.match(/^\[(\d+)\]/m);
+    seq = seqMatch ? Number(seqMatch[1]) : null;
+  }
   return {
     status: r.status,
     body: respText,
-    seq: seqMatch ? Number(seqMatch[1]) : null,
+    seq,
   };
 }
 

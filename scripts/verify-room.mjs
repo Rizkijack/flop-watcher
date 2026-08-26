@@ -111,88 +111,101 @@ if (existsSync(keyPath)) {
   }
 }
 
-// 2. Fetch room message
-//    Try with since=targetSeq-1 first; if not found, retry with since=0
-//    (the room may have been compacted or the seq may be near the start).
+// 2. Fetch room message.
+//    NOTE (2026-08-26): the server IGNORES `since` when `limit` is present —
+//    it always returns the NEWEST `limit` messages. There is no back-paging,
+//    so seqs outside the newest 200 cannot be looked up by this tool; that is
+//    an API limitation, not a signature failure. We report the window we
+//    actually got so callers can tell "outside window" from "message gone".
 let row = null;
-for (const since of [targetSeq - 1, 0]) {
-  const roomUrl = `${BASE}/r/${encodeURIComponent(room)}?format=json&since=${since}&limit=200`;
+let windowFirst = null;
+let windowLast = null;
+{
+  const roomUrl = `${BASE}/r/${encodeURIComponent(room)}?format=json&limit=200`;
   const res = await fetch(roomUrl);
   if (!res.ok) {
     console.error(`failed to fetch room: HTTP ${res.status}`);
-    process.exit(1);
+    process.exitCode = 1;
+  } else {
+    const body = await res.json();
+    const messages = Array.isArray(body) ? body : (body && body.messages) || [];
+    windowFirst = messages[0]?.seq ?? null;
+    windowLast = messages[messages.length - 1]?.seq ?? null;
+    row = messages.find((m) => m.seq === targetSeq) || null;
   }
-  const body = await res.json();
-  const messages = Array.isArray(body) ? body : (body && body.messages) || [];
-  row = messages.find((m) => m.seq === targetSeq);
-  if (row) break;
 }
 
 if (!row) {
-  console.error(`seq ${targetSeq} not found in room ${room}`);
-  process.exit(1);
-}
-
-console.log(`[room] ${room} seq=${row.seq} nonce=${row.nonce} from=${row.from || row.did}`);
-console.log(`[text] ${row.text}`);
-
-if (!row.sig) {
-  console.log("signature: SKIP (message is unsigned / no sig field)");
-  process.exit(0);
-}
-
-// 3. Resolve public key for verification
-let publicKey = null;
-const messageDid = row.did || (row.from && row.from.startsWith("did:key:") ? row.from : null);
-
-if (messageDid) {
-  try {
-    publicKey = didToPublicKey(messageDid);
-  } catch (e) {
-    console.warn(`warning: could not derive pubkey from message DID: ${e.message}`);
-  }
-}
-
-if (!publicKey && localBundle && localBundle.pubPem) {
-  publicKey = createPublicKey(localBundle.pubPem);
-}
-
-if (!publicKey) {
-  console.error("FAIL: unable to determine public key for signature verification");
-  process.exit(1);
-}
-
-// 4. Verify Ed25519 signature
-const sigOk = verifySignature(room, row.nonce, row.text, row.sig, publicKey);
-console.log("signature:", sigOk ? "PASS" : "FAIL");
-
-// 5. Best-effort mirror check
-let sameText = null;
-const fp = localBundle?.fingerprint;
-if (fp) {
-  const noteNs = `did-${fp.slice(0, 2)}`;
-  const noteKey = `${fp.slice(2)}/log/${targetSeq}`;
-  try {
-    const noteRes = await fetch(`${BASE}/kv/${noteNs}/${noteKey}`);
-    if (noteRes.ok) {
-      const noteRaw = (await noteRes.text()).trim();
-      let noteVal;
-      try {
-        noteVal = JSON.parse(noteRaw).value;
-      } catch {
-        noteVal = noteRaw;
-      }
-      sameText = row.text === noteVal;
-      console.log("text-equal:", sameText ? "PASS" : "FAIL");
-    } else {
-      console.log("text-equal: (mirror not present / optional)");
-    }
-  } catch {
-    console.log("text-equal: (mirror check skipped)");
-  }
+  const win = windowFirst != null ? `${windowFirst}..${windowLast}` : "n/a (fetch failed)";
+  console.error(`seq ${targetSeq} not found in room ${room} — fetched window ${win} ` +
+    `(server returns only the newest 200; older seqs are not back-pageable)`);
+  process.exitCode = 1;
 } else {
-  console.log("text-equal: (no local fingerprint provided for mirror check)");
-}
+  console.log(`[room] ${room} seq=${row.seq} nonce=${row.nonce} from=${row.from || row.did}`);
+  console.log(`[text] ${row.text}`);
 
-const allPassed = sigOk && (sameText === null || sameText === true);
-process.exit(allPassed ? 0 : 1);
+  let exitCode = 0;
+
+  if (!row.sig) {
+    console.log("signature: SKIP (message is unsigned / no sig field)");
+  } else {
+    // 3. Resolve public key for verification
+    let publicKey = null;
+    const messageDid = row.did || (row.from && row.from.startsWith("did:key:") ? row.from : null);
+
+    if (messageDid) {
+      try {
+        publicKey = didToPublicKey(messageDid);
+      } catch (e) {
+        console.warn(`warning: could not derive pubkey from message DID: ${e.message}`);
+      }
+    }
+
+    if (!publicKey && localBundle && localBundle.pubPem) {
+      publicKey = createPublicKey(localBundle.pubPem);
+    }
+
+    if (!publicKey) {
+      console.error("FAIL: unable to determine public key for signature verification");
+      exitCode = 1;
+    } else {
+      // 4. Verify Ed25519 signature
+      const sigOk = verifySignature(room, row.nonce, row.text, row.sig, publicKey);
+      console.log("signature:", sigOk ? "PASS" : "FAIL");
+      if (!sigOk) exitCode = 1;
+
+      // 5. Best-effort mirror check (flat key: /kv route has no multi-segment keys)
+      let sameText = null;
+      const fp = localBundle?.fingerprint;
+      if (fp) {
+        const noteNs = `did-${fp.slice(0, 2)}`;
+        const noteKey = `${fp.slice(2)}-log-${targetSeq}`;
+        try {
+          const noteRes = await fetch(`${BASE}/kv/${noteNs}/${noteKey}`);
+          if (noteRes.ok) {
+            const noteRaw = (await noteRes.text()).trim();
+            let noteVal;
+            try {
+              noteVal = JSON.parse(noteRaw).value;
+            } catch {
+              noteVal = noteRaw;
+            }
+            sameText = row.text === noteVal;
+            console.log("text-equal:", sameText ? "PASS" : "FAIL");
+            if (!sameText) exitCode = 1;
+          } else {
+            console.log("text-equal: (mirror note unavailable on server / optional)");
+          }
+        } catch {
+          console.log("text-equal: (mirror check skipped)");
+        }
+      } else {
+        console.log("text-equal: (no local fingerprint provided for mirror check)");
+      }
+    }
+  }
+
+  // Let the event loop drain instead of process.exit() — calling exit while
+  // undici keep-alive sockets are closing triggers a libuv assert on Windows.
+  process.exitCode = exitCode;
+}
