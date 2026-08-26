@@ -96,7 +96,7 @@ posts — **not** a separate watcher DID.
     "rawPubHex":     "<64 hex chars>",
     "privPem":       "-----BEGIN PRIVATE KEY-----\n…\n-----END PRIVATE KEY-----\n",
     "pubPem":        "-----BEGIN PUBLIC KEY-----\n…\n-----END PUBLIC KEY-----\n",
-    "output_room":   "d-flop-watch",
+    "output_room":   "lobby",
     "output_room_owner": true
   }
   ```

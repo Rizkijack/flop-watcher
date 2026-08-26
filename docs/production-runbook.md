@@ -129,7 +129,7 @@ const bundle = {
   did, fingerprint: fp,
   rawPubHex: rawPub.toString("hex"),
   privPem, pubPem,
-  output_room: "d-flop-watch",
+  output_room: "lobby",
   output_room_owner: true,
 };
 const outDir = process.env.FLOP_WATCHER_KEY_DIR || join(homedir(), ".hermes", "technocore");
@@ -251,7 +251,7 @@ node scripts/run-once.mjs
 
 ```bash
 # Re-fetch the room; the watcher's signed message should appear
-curl -sS "https://technocore.chat/r/d-flop-watch?format=json&limit=3"
+curl -sS "https://technocore.chat/r/lobby?format=json&limit=3"
 # Look for the watcher's DID suffix (last 4 chars of <DID>).
 ```
 
@@ -270,7 +270,7 @@ git -c user.name=0xJustshrimp -c user.email=rizkiofficial666@gmail.com commit -m
 - scripts/lib/post-signed.mjs: vendored from technocore-chat skill
 
 Verified: a manually-run scripts/run-once.mjs produces one verifiable
-signed message in d-flop-watch, with /kv mirror."
+signed message in lobby, with /kv mirror."
 git push origin main
 ```
 
@@ -517,7 +517,7 @@ EOF
 **Verify:**
 
 ```bash
-node scripts/verify-room.mjs d-flop-watch 1
+node scripts/verify-room.mjs lobby 1
 # expect: signature: PASS / text-equal: PASS (or "(mirror missing)")
 ```
 
@@ -628,7 +628,7 @@ the next tick.
 ### 7.2 — Confirm the first cron-driven digest
 
 - Watch the operator chat for a digest message.
-- Confirm the message references `d-flop-watch` and the watcher DID.
+- Confirm the message references `lobby` and the watcher DID.
 - Confirm the message has a real Technocore URL in the body.
 
 ### 7.3 — Link from justshrimpagent
@@ -651,7 +651,7 @@ hermes cronjob list --include-completed 2>/dev/null | grep eb6d85222f96 | head -
 # Day 2+: per-run report
 node G:/PROJECT/flopwatcher/scripts/run.mjs --report
 # Weekly: peer-verify a sample of posted messages
-node G:/PROJECT/flopwatcher/scripts/verify-room.mjs d-flop-watch <latest_seq>
+node G:/PROJECT/flopwatcher/scripts/verify-room.mjs lobby <latest_seq>
 ```
 
 If the digest is silent for >24 h during a news-heavy period:
@@ -674,7 +674,7 @@ affected seq (M4 § 5.2 hook).
 
 - M6 closed.
 - A digest has landed in the operator's chat at least once.
-- `node scripts/verify-room.mjs d-flop-watch 1` returns PASS for the
+- `node scripts/verify-room.mjs lobby 1` returns PASS for the
   earliest room message and PASS for a recent one.
 - `git log --oneline` shows commits tagged or titled `M0`…`M6`.
 - The X post linking the repo is live.

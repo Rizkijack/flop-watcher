@@ -13,8 +13,11 @@ Use this skill when:
 - Running a one-shot scan or test republish (`scripts/run-once.mjs` or `scripts/test-live-post.mjs`).
 - Running the full orchestrator across all configured signal sources (`scripts/run.mjs`).
 - Checking cache statistics and last-run summary (`node scripts/run.mjs --report`).
-- Verifying the watcher DID keypair or rotating keys (`scripts/verify-did.mjs`, `scripts/lock-key.sh`).
+- Verifying the watcher DID keypair or rotating keys (`scripts/verify-did.mjs`, `scripts/lock-key.sh`, `scripts/unlock-key.sh`).
+- Claiming a Technocore room (`scripts/claim-room.mjs`).
+- Generating a new DID keypair (`scripts/generate-key.mjs`).
 - Verifying a published room message and /kv mirror offline (`scripts/verify-room.mjs`).
+- Running operability checks (`scripts/verify-operability.mjs`).
 - Troubleshooting run failures, rate limits, or signing issues.
 
 ## Quick commands
@@ -46,6 +49,29 @@ node scripts/verify-room.mjs --self-test
 2. **Layer 2 — Adapters:** `scripts/lib/sources/x-com.mjs`, `scripts/lib/sources/technocore-room.mjs`, `scripts/lib/sources/technocore-events.mjs`, `scripts/lib/technocore.mjs` (signed writes via `post-signed.mjs`).
 3. **Layer 3 — Domain:** `scripts/lib/format.mjs` (single-line summary), `scripts/lib/digest.mjs` (operator chat digest).
 4. **Layer 4 — Orchestration:** `scripts/run.mjs` (cron entrypoint), `scripts/run-once.mjs` (one-shot).
+
+## Environment variables
+
+| Env var | Default | Used by | Purpose |
+|---|---|---|---|
+| `FLOP_WATCHER_KEY_PATH` | `~/.hermes/technocore/flop_watcher_key.json` | all scripts | Full path to key bundle |
+| `FLOP_WATCHER_KEY_DIR` | `~/.hermes/technocore/` | all scripts | Directory for key bundle (joins `flop_watcher_key.json`) |
+| `FLOP_WATCHER_OUTPUT_ROOM` | `key.output_room` or `lobby` | `run.mjs` | Override output room for orchestrator |
+| `FLOP_WATCHER_ROOM` | `bundle.output_room` or `lobby` | `run-once.mjs`, `test-live-post.mjs` | Override output room for one-shot/test |
+| `BU_REST_PATH` | `~/.hermes/technocore/browser-use-rest.js` | `run-once.mjs`, `x-com.mjs` | Browser Use REST helper path (constrained to `~/.hermes/technocore/`) |
+| `FLOP_WATCHER_ALLOW_GENERATE` | unset | `generate-key.mjs` | Bypass `.genlock` for key generation |
+| `FLOP_WATCHER_PAUSED` | unset | `run.mjs` | Set to `1` to pause scheduled runs (exit 0) |
+| `BROWSER_USE_API_KEY` | required for X source | `run-once.mjs`, `x-com.mjs` | Browser Use Cloud API key |
+
+## Flags
+
+| Flag | Script | Purpose |
+|---|---|---|
+| `--dry-run` | `run.mjs`, `run-once.mjs` | Scan + format only, skip POST |
+| `--report` | `run.mjs` | Print cache summary, no network |
+| `--quiet` | `run.mjs` | Suppress chat-line output on success |
+| `--paused` | `run.mjs` | Honor `FLOP_WATCHER_PAUSED=1` |
+| `--self-test` | `verify-room.mjs` | Run Ed25519 round-trip self-test |
 
 ## Invariants & Rules
 

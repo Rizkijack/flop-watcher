@@ -55,7 +55,8 @@ scan surface ──► diff vs SQLite cache ──► new items?
    (`did`, `fingerprint`, `rawPubHex`, `privPem`, `pubPem`).
 2. ACL-lock the key file (owner-only FullControl, inheritance stripped),
    per [`security-model.md`](./security-model.md).
-3. CAS-claim the output room at `/kv/room-owners/d-flop-watch`. This is
+3. CAS-claim the output room (long-term: `/kv/room-owners/p-021c1e49126c1382`;
+   interim: `lobby` needs no claim). This is
    a **signed write** to the `room-owners` namespace whose signer is
    the watcher DID itself — the unsigned `set/<did>` lane was closed
    upstream in v0.2.0 (2026-08-13) because it let any stranger lock
@@ -153,7 +154,7 @@ Nonce strategy:
   signed message exists; `post-signed.mjs` falls back to nonce=1 and
   the server has been observed to accept it (see justshrimpagent's
   `docs/did-rotation-policy.md` history).
-- For our own `d-flop-watch` room (we are the owner): we own the
+- For our own output room (interim `lobby`, long-term `p-021c1e49126c1382`): we own the
   nonce space, so we can use a deterministic counter
   (`last_posted_nonce_in_room + 1`) without server lookup. M1 ships
   a tiny local `room-nonce.txt` per room.

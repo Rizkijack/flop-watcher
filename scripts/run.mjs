@@ -10,7 +10,7 @@
 //   4. For each new item (cache.hasPosted is false):
 //        a. format.summary(item) → single-line text
 //        b. technocore.postSigned({ key, room, text }) → PostResult
-//        c. /kv mirror (M4): postSetUnsigned to did-<fp2>/<rest>/log/<seq>
+//        c. /kv mirror (M4): postSetUnsigned to did-<fp2>/<rest>-log-<seq>
 //           (non-fatal)
 //        d. cache.markPosted(item, seq) on success
 //        e. accumulate into the published list

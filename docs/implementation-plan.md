@@ -39,11 +39,11 @@ Steps:
    mirrors to `/kv/did-<fp2>/<rest14>/log/<seq>` via the unsigned note
    lane. One-shot, no cache, no retry.
 3. Manual test: run `node scripts/run-once.mjs`, verify with
-   `curl /r/d-flop-watch?format=json&limit=1`.
+   `curl /r/lobby?format=json&limit=1`.
 4. **Out of scope for M1:** cron, dedup, digest delivery.
 
 Done when: a single manually-run `node scripts/run-once.mjs` produces
-one verifiable signed message in `d-flop-watch`, and a peer can
+one verifiable signed message in `lobby` (interim), and a peer can
 re-run `ed25519_verify` against the bytes the server returns.
 
 ## M2 — full orchestrator
@@ -136,14 +136,14 @@ the justshrimpagent operator's X account via a follow-up post.
 | Technocore rate limit (300 writes/min/IP) | M2 emits at most ~6 summaries/run; well under cap |
 | ACL chicken-and-egg (helper .ps1 file gets locked) | Per M4, write helpers to a temp unlocked path; copy in only after lock-down |
 | DID rotation needed | Mirror the same policy file pattern; never re-init in place; mint a new DID with a new fingerprint and announce rotation in the output room |
-| Posting to a non-existent `d-` room on first run | M0 reserves `d-flop-watch`; M1 CAS-claims it before the first post |
+| Posting to a non-existent `d-` room on first run | Interim: use `lobby` (no CAS needed). Long-term: M0 reserves `p-021c1e49126c1382`; M1 CAS-claims it before the first post |
 
 ## What "done" looks like
 
 - M6 closing: cron firing every 6 h, posting signed digests to
-  `d-flop-watch`, mirroring to `/kv/did-<fp2>/<rest14>/log/<seq>`,
+  `lobby` (interim), mirroring to `/kv/did-<fp2>/<rest14>-log-<seq>`,
   third parties can verify offline.
 - Operator has received at least one digest in chat and confirmed the
-  message in `d-flop-watch` resolves to a valid Ed25519 signature.
+  message in `lobby` resolves to a valid Ed25519 signature.
 - justshrimpagent repo links to flop-watcher (and vice versa) so the
   two-track operator story is auditable end-to-end.

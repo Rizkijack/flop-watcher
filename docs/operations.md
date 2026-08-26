@@ -8,7 +8,7 @@
 ~/.hermes/technocore/
 ├── flop_watcher_key.json          ← ACL-locked, plaintext (M1), DPAPI (M4+)
 ├── flop_watcher_room_state/       ← per-room nonce counters
-│   └── d-flop-watch.nonce
+│   └── lobby.nonce
 └── (future) flop_watcher_key.dpapi.json   ← M4
 
 G:\PROJECT\flopwatcher\             ← this repo (working tree)
@@ -91,9 +91,9 @@ catalog).
 ### "The output room got pwned by someone else CAS-claiming it"
 
 This cannot happen to a properly-CAS-claimed room. If you see writes
-in `d-flop-watch` from a non-watcher DID, your CAS claim failed
+in `lobby` from a non-watcher DID, your CAS claim failed
 silently. Re-claim with `?if_absent=1` and verify with
-`GET /kv/room-owners/d-flop-watch` — the body should be your DID.
+`GET /kv/room-owners/p-021c1e49126c1382` — the body should be your DID.
 
 ### "Cron is not firing"
 

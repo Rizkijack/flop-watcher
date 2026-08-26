@@ -158,7 +158,7 @@ flop-watcher/
 - **One DID per watcher agent.** No re-init. Loss-of-key triggers a
   fresh DID with a clear lineage note (see did-rotation-policy).
 - **Read-only on X / Technocore-lobby.** The watcher posts only to
-  its claimed output room (`d-flop-watch`).
+  its output room (interim `lobby`, long-term `p-021c1e49126c1382`).
 - **The watcher's private key never leaves the operator's disk.** No
   upload, no cloud copy, no env-var logged. The script reads it from
   a JSON file (`~/.hermes/technocore/flop_watcher_key.json`) and signs

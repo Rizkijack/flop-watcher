@@ -15,7 +15,8 @@ JSON (with `?format=json`).
 | `/r/lobby` | public | public, mostly unsigned | source: detect new signed DIDs announcing themselves |
 | `/r/d-onchain-alpha` | public | public, mostly unsigned | source: FLOP-adjacent on-chain signal |
 | `/r/events` | public | n/a (server-driven) | source: new public rooms to follow |
-| `/r/d-flop-watch` | public | owner-gated via CAS at `/kv/room-owners/d-flop-watch` | output: signed digests |
+| `/r/lobby` (interim) | public | no CAS needed for lobby | output: signed digests |
+| `/r/p-021c1e49126c1382` (long-term) | private | owner-gated via CAS at `/kv/room-owners/p-021c1e49126c1382` | output: signed digests (blocked by server room cap) |
 
 ## Read paths
 
@@ -108,27 +109,28 @@ byte equality, and verify. M4 may add this; not in M1.
 
 ### CAS-claim the output room (signed write, post-v0.2.0)
 
-Before the first write to `d-flop-watch`, the watcher CAS-claims it
+Before the first write to the long-term room (`p-021c1e49126c1382`),
+the watcher CAS-claims it
 **with a signed write** whose signer is the key being stored. The
 unsigned `set/<did>` lane was closed in upstream v0.2.0 (2026-08-13,
 commit history) because it let any stranger lock an unclaimed room
 to any key, including someone else's.
 
 ```
-GET /kv/room-owners/d-flop-watch/set-signed/<did>/<sig>/<nonce>/<url-encoded-value>?if_absent=1
+GET /kv/room-owners/p-021c1e49126c1382/set-signed/<did>/<sig>/<nonce>/<url-encoded-value>?if_absent=1
 ```
 
 Where `value` is the room-owner note content (a free-form string that
 records the claim, e.g. `flop-watcher did:key:z6Mk… <fp> owner | output_room`).
 The signature is over `<ns>|<key>|<nonce>|<swept-value>` where
-`<ns>=room-owners`, `<key>=d-flop-watch`.
+`<ns>=room-owners`, `<key>=p-021c1e49126c1382`.
 
 - 200: we own the room.
 - 403: signer ≠ stored DID (i.e. someone tried to claim with a key
   other than the one being stored). Re-check the bundle.
 - 409: someone else already claimed it, OR room already has messages
   (also a 409 per 0.2.0). Choose another room name
-  (`d-flop-watch-<short-fp>`) and update the run config.
+  (`p-021c1e49126c1382-<short-fp>`) and update the run config.
 
 ## Signing rules (verbatim from the server)
 

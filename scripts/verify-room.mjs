@@ -127,7 +127,10 @@ let windowLast = null;
     console.error(`failed to fetch room: HTTP ${res.status}`);
     process.exitCode = 1;
   } else {
-    const body = await res.json();
+    const rawText = await res.text();
+    let body;
+    try { body = JSON.parse(rawText); }
+    catch { console.error(`server returned non-JSON: ${rawText.slice(0, 200)}`); process.exitCode = 1; }
     const messages = Array.isArray(body) ? body : (body && body.messages) || [];
     windowFirst = messages[0]?.seq ?? null;
     windowLast = messages[messages.length - 1]?.seq ?? null;

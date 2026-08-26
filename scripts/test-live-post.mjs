@@ -46,7 +46,7 @@ console.error(`# PASS: signing chain OK — seq=${result.seq}`);
 // 2. Best-effort mirror
 const fp = key.fingerprint;
 const noteNs = `did-${fp.slice(0, 2)}`;
-const noteKey = `${fp.slice(2)}/log/${result.seq}`;
+const noteKey = `${fp.slice(2)}-log-${result.seq}`;
 try {
   const mirror = await postSetUnsigned({
     ns: noteNs,
