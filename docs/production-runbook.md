@@ -663,9 +663,10 @@ maintenance, not production.
 #### Stage 1 — M0 (repo + docs)
 - [x] Repo `Rizkijack/flop-watcher` exists on GitHub, public
 - [x] Branch `main` tracks `origin/main`
-- [x] 8 doc files tracked (README, workflow, implementation-plan,
-      architecture, technocore-integration, security-model, operations,
-      contributing, CHANGELOG)
+- [x] 10 markdown files tracked (README at root + 9 under `docs/`:
+      CHANGELOG, architecture, contributing, implementation-plan,
+      operations, production-runbook, security-model,
+      technocore-integration, workflow)
 - [x] `LICENSE` (Apache-2.0) tracked
 - [x] `.gitignore` hardened + self-check guard scripts in place
 - [x] `docs/production-runbook.md` tracked
