@@ -11,7 +11,7 @@
 //
 // USAGE (CLI, back-compat with prior versions):
 //   node scripts/lib/post-signed.mjs <room> <text> <keyJsonPath> [nonce]
-//   node scripts/lib/post-signed.mjs d-flop-watch "summary line" \
+//   node scripts/lib/post-signed.mjs d-flop-watch-v2 "summary line" \
 //     ~/.hermes/technocore/flop_watcher_key.json
 //
 // USAGE (library, used by run-once.mjs / orchestrator):
@@ -35,6 +35,13 @@ const BASE = TECHNOCORE_BASE;
 
 export const MAX_TEXT_CHARS = 4096;
 export const MAX_VALUE_CHARS = 8192;
+
+// Signed-write lane timeout (H-11 audit fix). These fetches are the most
+// critical path (the actual post) — a hung server must not hang the whole
+// run. 15s matches http.mjs's DEFAULT_TIMEOUT_MS. Note: no automatic retry
+// here on purpose — retrying a signed post with the same nonce yields a
+// 409; technocore.mjs handles that (re-resolve + retry once).
+const WRITE_TIMEOUT_MS = 15_000;
 
 /**
  * Replicate the server's single-line sweep: replace every char whose
@@ -175,6 +182,7 @@ export async function postSayJson({ key, room, nonce, text }) {
     method: "POST",
     headers: { "content-type": "application/json" },
     body,
+    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
   });
   const respText = await r.text();
   const seqMatch = respText.match(/^\[(\d+)\]/m);
@@ -207,6 +215,7 @@ export async function postSetJson({ key, ns, k, nonce, value, ifAbsent = false }
     method: "POST",
     headers: { "content-type": "application/json" },
     body,
+    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
   });
   return { status: r.status, body: await r.text() };
 }
@@ -225,7 +234,7 @@ export async function postSetUnsigned({ ns, key, value, ifAbsent = false, ifExpe
     `${BASE}/kv/${encodeURIComponent(ns)}/${encodeURIComponent(key)}` +
     `/set/${encodeURIComponent(value)}` +
     (qs.toString() ? `?${qs}` : "");
-  const r = await fetch(url, { method: "GET" });
+  const r = await fetch(url, { method: "GET", signal: AbortSignal.timeout(WRITE_TIMEOUT_MS) });
   return { status: r.status, body: await r.text() };
 }
 
@@ -236,7 +245,9 @@ export async function postSetUnsigned({ ns, key, value, ifAbsent = false, ifExpe
  * accept nonce=1 even when earlier signed messages exist).
  */
 export async function fetchLastRoomNonce(room) {
-  const r = await fetch(`${BASE}/kv/room-nonce/${encodeURIComponent(room)}`);
+  const r = await fetch(`${BASE}/kv/room-nonce/${encodeURIComponent(room)}`, {
+    signal: AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  });
   if (r.status === 404) return 0;
   if (!r.ok) {
     const errBody = (await r.text()).slice(0, 200);
@@ -250,7 +261,7 @@ export async function fetchLastRoomNonce(room) {
 // CRITICAL: only run CLI logic when this file is the entry point, not
 // when it's imported. The unguarded version caused the CLI block to fire
 // as a side-effect when any other script (e.g. claim-room.mjs) imported
-// post_signed.mjs with positional args.
+// post-signed.mjs with positional args.
 const isDirectRun =
   process.argv[1] &&
   (() => {

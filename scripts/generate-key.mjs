@@ -61,9 +61,12 @@ mkdirSync(resolve(target, ".."), { recursive: true });
 
 // ATOMIC guard: the 'wx' flag makes openSync fail if target already exists.
 // Closes the TOCTOU race that lost the first watcher DID on 2026-08-26.
+// Mode 0o600 (owner rw only): the bundle contains privPem — without an
+// explicit mode, openSync uses 0666&~umask, i.e. world-readable on POSIX
+// until lock-key.sh runs. H-10 audit fix.
 let fd;
 try {
-  fd = openSync(target, "wx");
+  fd = openSync(target, "wx", 0o600);
 } catch (e) {
   console.error(
     `refusing to overwrite existing key: ${target}\n` +

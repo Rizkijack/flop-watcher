@@ -2,7 +2,7 @@
 //
 // Field delimiter is `||` (double pipe).
 //   - Printable ASCII: never in any swept Unicode category
-//     ({Cc, Cf, Cs, Co, Zl, Zp} only — see lib/post_signed.mjs isSwept()),
+//     ({Cc, Cf, Cs, Co, Zl, Zp} only — see lib/post-signed.mjs isSwept()),
 //     so the server's clean_text leaves the delimiter untouched.
 //   - Extremely rare in tweet text; if it does appear in a field value,
 //     the per-field scrub below replaces it with ` | ` before joining.
@@ -90,11 +90,18 @@ export function parseSummary(line) {
   if (parts.length !== 4) return null;
 
   // Field 0: [SRC:<source>] <author>: <text>
+  // M-1 audit fix: authors can be DIDs ("did:key:z6Mk…"), which contain
+  // colons — `([^:]+)` would truncate them to "did". Split at the FIRST
+  // ": " after the [SRC:...] prefix instead; authors never contain ": ".
   const head = parts[0];
-  const srcMatch = head.match(/^\[SRC:([^\]]+)\]\s+([^:]+):\s*(.*)$/);
+  const srcMatch = head.match(/^\[SRC:([^\]]+)\]\s+(.*)$/);
   if (!srcMatch) return null;
-
-  const [, source, author, text] = srcMatch;
+  const [, source, authorText] = srcMatch;
+  const sep = authorText.indexOf(": ");
+  if (sep === -1) return null;
+  const author = authorText.slice(0, sep).trim();
+  if (author === "") return null; // "[SRC:x] : text" is malformed, not a valid line
+  const text = authorText.slice(sep + 2).trim();
 
   // Fields 1–3: key=value
   const urlMatch = parts[1].match(/^url=(.*)$/);

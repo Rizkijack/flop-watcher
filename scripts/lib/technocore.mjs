@@ -1,6 +1,6 @@
 // technocore.mjs — signed-write wrapper for Technocore rooms.
 //
-// Wraps lib/post_signed.mjs's postSayJson (and the related room-nonce helper)
+// Wraps lib/post-signed.mjs's postSayJson (and the related room-nonce helper)
 // into a higher-level postSigned() that:
 //   1. Resolves the next nonce for the (did, room) pair (or accepts override).
 //   2. Signs + POSTs the text via the JSON-body lane.
@@ -11,9 +11,84 @@
 //   - Cross-room discovery.
 //   - Signature verification (lib/verify.mjs, M4).
 
+import { mkdirSync, rmSync, renameSync, writeFileSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
 import { postSayJson, fetchLastRoomNonce } from "./post-signed.mjs";
 
 const NONCE_OVERRIDE_KEYS = new Set(["", "0"]); // treat empty / "0" as "auto"
+
+// --- Host-local per-room nonce lock (H-3: close the fetch-then-increment
+// race). All harnesses share ONE DID; two concurrent writers resolving
+// /kv/room-nonce/<room> get the same value and the second post is rejected
+// with 409. mkdirSync is atomic on POSIX and Windows NTFS, so a lock
+// directory is a reliable same-host mutex. Cross-host coordination stays
+// the operator's 3-harness rule (all active harnesses run on this host).
+const LOCK_DIR = join(import.meta.dirname, "..", "..", ".scan-cache", "locks");
+const LOCK_POLL_MS = 150;
+const LOCK_MAX_WAIT_MS = 5_000;
+// Must exceed the LONGEST legitimate hold: worst case = nonce resolve (15s)
+// + post (15s) + 409-retry resolve (15s) + retry post (15s) ≈ 60s. 30s would
+// let a second writer steal a LIVE lock mid-retry under a slow server.
+// (Review finding 1.) Sync with WRITE_TIMEOUT_MS in post-signed.mjs.
+const LOCK_STALE_MS = 120_000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Acquire the per-room write lock (mkdir-based, atomic). Stale locks older
+ * than LOCK_STALE_MS are stolen (a crashed writer leaves a token file that
+ * never gets cleaned up otherwise). Returns { lockPath, token }.
+ */
+export async function acquireRoomLock(room) {
+  const hash = createHash("sha256").update(String(room)).digest("hex").slice(0, 16);
+  const lockPath = join(LOCK_DIR, `nonce-${hash}.lock`);
+  mkdirSync(LOCK_DIR, { recursive: true });
+  const token = `${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  const deadline = Date.now() + LOCK_MAX_WAIT_MS;
+  for (;;) {
+    try {
+      mkdirSync(lockPath);
+      writeFileSync(join(lockPath, "owner"), token, "utf8");
+      return { lockPath, token };
+    } catch (e) {
+      if (e.code !== "EEXIST") throw e;
+      try {
+        const age = Date.now() - statSync(lockPath).mtimeMs;
+        if (age > LOCK_STALE_MS) {
+          // Atomic steal (review finding 2): renameSync succeeds for exactly
+          // ONE waiter even when several race on the same stale lock; the
+          // losers get ENOENT here and keep polling. rmSync-then-mkdir would
+          // let a delayed rmSync delete a FRESH lock another waiter just made.
+          const stolen = `${lockPath}.stale-${process.pid}-${Date.now()}`;
+          renameSync(lockPath, stolen);
+          rmSync(stolen, { recursive: true, force: true });
+          continue; // stolen; retry the mkdir
+        }
+      } catch {
+        // Lock vanished between stat and now (or another waiter won the
+        // rename) — retry the mkdir / keep polling.
+        continue;
+      }
+      if (Date.now() > deadline) {
+        throw new Error(
+          `nonce lock busy for room=${room} (waited ${LOCK_MAX_WAIT_MS}ms); ` +
+            `another writer holds ${lockPath}`
+        );
+      }
+      await sleep(LOCK_POLL_MS);
+    }
+  }
+}
+
+/** Release the lock only if we still own it (token match). */
+export function releaseRoomLock(l) {
+  try {
+    const owner = readFileSync(join(l.lockPath, "owner"), "utf8");
+    if (owner === l.token) rmSync(l.lockPath, { recursive: true, force: true });
+  } catch {
+    // Already gone (stolen after timeout, or rm raced) — nothing to do.
+  }
+}
 
 /**
  * Resolve the next nonce for a (did, room) pair.
@@ -54,37 +129,73 @@ export async function postSigned({ key, room, text, nonce }) {
   if (!room) {
     return { seq: null, status: 0, body: "missing room", ok: false, error: "no room" };
   }
-  let n = nonce;
-  if (n == null || NONCE_OVERRIDE_KEYS.has(String(n))) {
+  // Hold the room lock across resolve+post so two concurrent writers on this
+  // host cannot fetch the same nonce. Released in all paths (finally).
+  let lock;
+  try {
+    lock = await acquireRoomLock(room);
+  } catch (e) {
+    return {
+      seq: null,
+      status: 0,
+      body: `nonce lock failed: ${e.message}`,
+      ok: false,
+      error: e.message,
+    };
+  }
+  try {
+    return await postSignedLocked({ key, room, text, nonce });
+  } finally {
+    releaseRoomLock(lock);
+  }
+}
+
+/**
+ * Resolve+post while already holding the room lock. On a 409 (nonce
+ * collision — another writer got in between resolve and post, e.g. from
+ * another host) and only for auto-resolved nonces, re-resolve once and
+ * retry. Explicit nonce overrides are never retried (the caller asked for
+ * an exact value).
+ */
+async function postSignedLocked({ key, room, text, nonce }) {
+  const autoNonce = nonce == null || NONCE_OVERRIDE_KEYS.has(String(nonce));
+  for (let attempt = 1; ; attempt++) {
+    let n = nonce;
+    if (autoNonce) {
+      try {
+        n = await nextRoomNonce(room, key.did);
+      } catch (e) {
+        return {
+          seq: null,
+          status: 0,
+          body: `nonce lookup failed: ${e.message}`,
+          ok: false,
+          error: e.message,
+        };
+      }
+    }
+    let res;
     try {
-      n = await nextRoomNonce(room, key.did);
+      res = await postSayJson({ key, room, nonce: String(n), text });
     } catch (e) {
       return {
         seq: null,
         status: 0,
-        body: `nonce lookup failed: ${e.message}`,
+        body: String(e?.message || e),
         ok: false,
         error: e.message,
       };
     }
-  }
-  try {
-    const res = await postSayJson({ key, room, nonce: String(n), text });
     const ok = String(res.status).startsWith("2");
+    if (!ok && res.status === 409 && autoNonce && attempt < 2) {
+      continue; // nonce moved under us (cross-host writer); re-resolve once
+    }
     return {
       seq: res.seq ?? null,
       status: res.status,
       body: res.body ?? "",
       ok,
       error: ok ? undefined : `HTTP ${res.status}`,
-    };
-  } catch (e) {
-    return {
-      seq: null,
-      status: 0,
-      body: String(e?.message || e),
-      ok: false,
-      error: e.message,
     };
   }
 }

@@ -16,7 +16,7 @@
 //
 // Usage:
 //   node scripts/claim-room.mjs [room] [keyJsonPath] [nonce]
-//   node scripts/claim-room.mjs d-flop-watch ~/.hermes/technocore/flop_watcher_key.json 1
+//   node scripts/claim-room.mjs d-flop-watch-v2 ~/.hermes/technocore/flop_watcher_key.json 1
 //
 // Exits: 0 claimed / already claimed by us; 1 conflict (owned by someone
 // else); 2 config/read error; 3 unexpected HTTP.
@@ -32,6 +32,7 @@ import { TECHNOCORE_BASE } from "./lib/config.mjs";
 
 const BASE = TECHNOCORE_BASE;
 const NS = "room-owners";
+const REQ_TIMEOUT_MS = 15_000;
 
 const room = process.argv[2] || "d-flop-watch-v2";
 const keyPath = resolve(
@@ -50,7 +51,7 @@ const { did, fingerprint } = bundle;
 if (!did) { console.error("ERR bundle.did missing"); process.exit(2); }
 
 async function req(url, opts = {}) {
-  const r = await fetch(url, opts);
+  const r = await fetch(url, { ...opts, signal: AbortSignal.timeout(REQ_TIMEOUT_MS) });
   const body = await r.text();
   return { status: r.status, body };
 }
@@ -80,8 +81,16 @@ if (!Number.isInteger(nonce) || nonce < 1 || nonce > 10 ** 19) {
 //    note, not in the owner value.
 const value = did;
 
-// 3. POST the signed owner-note (CAS if_absent).
-const cr = await postSetJson({ key: bundle, ns: NS, k: room, nonce, value, ifAbsent: true });
+// 3. POST the signed owner-note (CAS if_absent). Timeouts/network errors
+//    now THROW (they used to hang forever) — map to exit 3 (unexpected
+//    HTTP), never the 409/conflict exit code (review finding 3).
+let cr;
+try {
+  cr = await postSetJson({ key: bundle, ns: NS, k: room, nonce, value, ifAbsent: true });
+} catch (e) {
+  console.error(`CLAIM POST FAILED: ${e?.message || e}`);
+  process.exit(3);
+}
 
 console.error(`# claim ${room} for ${did} (fp ${fingerprint})`);
 console.error(`# signed-note claim -> HTTP ${cr.status}`);
@@ -89,7 +98,13 @@ console.error(cr.body.slice(-600));
 
 if (cr.status === 200) {
   // 4. verify owner readback — the value is the bare did:key.
-  const vo = await req(`${BASE}/kv/${encodeURIComponent(NS)}/${encodeURIComponent(room)}`);
+  let vo;
+  try {
+    vo = await req(`${BASE}/kv/${encodeURIComponent(NS)}/${encodeURIComponent(room)}`);
+  } catch (e) {
+    console.error(`CLAIM VERIFY READBACK FAILED: ${e?.message || e}`);
+    process.exit(3);
+  }
   const owned =
     vo.body.split("\n").map(s => s.trim())
       .find(s => s.startsWith("did:key:")) || "";

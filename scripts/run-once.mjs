@@ -4,7 +4,7 @@
 //   1. fetches a single Hayes tweet via Browser Use Cloud (read-only)
 //   2. formats a single-line summary via lib/format.mjs (|| delimited, swept)
 //   3. signs the summary with the watcher DID
-//   4. POSTs to room `d-flop-watch` via the JSON-body lane
+//   4. POSTs to room `d-flop-watch-v2` via the JSON-body lane
 //   5. mirrors the same text to /kv/did-<fp2>/<fp-rest14>/log/<seq>
 //      via the unsigned note lane (sharded namespace per upstream v0.8.0)
 //
@@ -19,7 +19,7 @@
 // Cost: ~$0.01 per run (Browser Use Cloud ~2 steps).
 
 import { execFileSync } from "node:child_process";
-import { join } from "node:path";
+import { join, relative, isAbsolute } from "node:path";
 import { homedir } from "node:os";
 
 import { loadKey } from "./lib/key.mjs";
@@ -59,12 +59,17 @@ const ALLOWED_BU_DIR = join(homedir(), ".hermes", "technocore");
 const BU_REST =
   process.env.BU_REST_PATH ||
   join(ALLOWED_BU_DIR, "browser-use-rest.js");
-if (!join(BU_REST).startsWith(ALLOWED_BU_DIR)) {
-  console.error(
-    `ERR BU_REST_PATH must be under ${ALLOWED_BU_DIR}\n` +
-    `got: ${BU_REST}`
-  );
-  process.exit(2);
+// M-2 audit fix: path.relative-based guard — startsWith would accept a
+// sibling directory like ".../technocore-evil/..." as a valid prefix.
+{
+  const rel = relative(ALLOWED_BU_DIR, BU_REST);
+  if (rel.startsWith("..") || isAbsolute(rel)) {
+    console.error(
+      `ERR BU_REST_PATH must be under ${ALLOWED_BU_DIR}\n` +
+      `got: ${BU_REST}`
+    );
+    process.exit(2);
+  }
 }
 
 // --- Dry-run short-circuit: scan + format only, no sign/post/mirror ---

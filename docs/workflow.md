@@ -148,9 +148,9 @@ it — a flooder can arrange. Deliberate; a smaller guarantee than
 Nonce strategy:
 
 - For `lobby` and other shared rooms: use the
-  `/kv/room-nonce/<room>`-derived counter (`post_signed.mjs` does
+  `/kv/room-nonce/<room>`-derived counter (`post-signed.mjs` does
   this). Note: 404 may be returned for some rooms even when a prior
-  signed message exists; `post_signed.mjs` falls back to nonce=1 and
+  signed message exists; `post-signed.mjs` falls back to nonce=1 and
   the server has been observed to accept it (see justshrimpagent's
   `docs/did-rotation-policy.md` history).
 - For our own `d-flop-watch` room (we are the owner): we own the

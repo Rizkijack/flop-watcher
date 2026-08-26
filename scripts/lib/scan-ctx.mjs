@@ -21,7 +21,7 @@
  * @typedef {Object} ScanCtx
  * @property {object} key       Watcher DID bundle (from lib/key.mjs loadKey()).
  * @property {object} cache     Cache instance (from lib/cache.mjs openCache()).
- * @property {string} room      Output room name (e.g. "d-flop-watch").
+ * @property {string} room      Output room name (e.g. "d-flop-watch-v2").
  * @property {object} http      HTTP helper (from lib/http.mjs).
  * @property {string} now       ISO 8601 timestamp at scan start.
  * @property {AbortSignal} [signal]  Optional abort signal for cancellation.

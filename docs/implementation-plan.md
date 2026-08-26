@@ -24,7 +24,7 @@ Total: ~4 sessions of focused work, well under one working week.
 
 Steps:
 
-1. Author `scripts/lib/post_signed.mjs` — a **Node port** of upstream
+1. Author `scripts/lib/post-signed.mjs` — a **Node port** of upstream
    `flop-labs/technocore-chat/scripts/sign.py` (Pinned SHA
    `c5cc02fcf1df33c2426ee5f9ef2a4ba519bb778b`, release v0.9.6).
    Same canonical string, same Unicode-category sweep
@@ -54,7 +54,7 @@ re-run `ed25519_verify` against the bytes the server returns.
 Steps:
 
 1. `scripts/lib/technocore.mjs` — small wrapper around POST/scan for
-   signed writes. (No deps; vendored post_signed.mjs under the hood.)
+   signed writes. (No deps; vendored post-signed.mjs under the hood.)
 2. `scripts/lib/sources/x-com.mjs` — X source adapter, uses Browser Use
    Cloud REST (`mcp-web-automation` skill's `browser-use-rest.js` pattern).
 3. `scripts/lib/sources/technocore-room.mjs` — Technocore source adapter,

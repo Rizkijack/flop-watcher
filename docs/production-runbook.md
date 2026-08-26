@@ -172,7 +172,7 @@ intent) goes in a separate `/kv/topic/<room>` note, not the owner
 value.
 
 ```bash
-# 2.2.1 — Run the claim script (uses lib/post_signed.mjs for sweep + sign)
+# 2.2.1 — Run the claim script (uses lib/post-signed.mjs for sweep + sign)
 node scripts/claim-room.mjs d-flop-watch "$KEY_PATH" 1
 # expect: HTTP 200, then "CLAIM OK — room now owned by this DID"
 ```
@@ -207,12 +207,12 @@ the upstream canonical-string and sweep rules. Pinned to upstream
 
 ```bash
 mkdir -p scripts/lib
-# Author scripts/lib/post_signed.mjs by pasting the Node port from
-# the canonical Python upstream. See scripts/lib/post_signed.mjs
+# Author scripts/lib/post-signed.mjs by pasting the Node port from
+# the canonical Python upstream. See scripts/lib/post-signed.mjs
 # header for the SHA pin and the byte-for-byte correspondence.
 ```
 
-**Verify:** `node --check scripts/lib/post_signed.mjs` exits 0, and a
+**Verify:** `node --check scripts/lib/post-signed.mjs` exits 0, and a
 test round-trip (`did` + `say` against a known room + text) yields a
 signature the server accepts (200 with `seq` echoed in body).
 
@@ -267,7 +267,7 @@ git -c user.name=0xJustshrimp -c user.email=rizkiofficial666@gmail.com commit -m
 
 - scripts/generate-key.mjs: Ed25519 keypair → ~/.hermes/technocore/flop_watcher_key.json
 - scripts/run-once.mjs: one-shot scan (Hayes) → sign → post → mirror
-- scripts/lib/post_signed.mjs: vendored from technocore-chat skill
+- scripts/lib/post-signed.mjs: vendored from technocore-chat skill
 
 Verified: a manually-run scripts/run-once.mjs produces one verifiable
 signed message in d-flop-watch, with /kv mirror."
@@ -565,7 +565,7 @@ grep -qE '^description:\s*\S' skills/flop-watcher/SKILL.md \
 [ -s skills/flop-watcher/references/run-once.md ] && echo "PASS ref: run-once.md"
 [ -s skills/flop-watcher/references/troubleshoot.md ] && echo "PASS ref: troubleshoot.md"
 # 3. the recipe's commands actually exist / the referenced scripts compile
-for f in scripts/run-once.mjs scripts/generate-key.mjs scripts/lib/post_signed.mjs; do
+for f in scripts/run-once.mjs scripts/generate-key.mjs scripts/lib/post-signed.mjs; do
   [ -s "$f" ] && node --check "$f" && echo "PASS script: $f"
 done
 echo "SKILL-CHECK OK"
@@ -730,7 +730,7 @@ maintenance, not production.
 - [x] `fingerprint` is 16 hex chars — 96783cfc222e3408
 - [x] `output_room: "d-flop-watch-v2"` set in bundle (note: abandoned d-flop-watch, owner-less after 2026-08-26 incident; v2 is the active room)
 - [x] Room `d-flop-watch-v2` CAS-claimed at `/kv/room-owners/d-flop-watch-v2` (HTTP 200, readback = our did, signed-note lane)
-- [x] `scripts/lib/post_signed.mjs` vendored (Node port of upstream sign.py pinned SHA c5cc02f, v0.9.6; co-harness commit)
+- [x] `scripts/lib/post-signed.mjs` vendored (Node port of upstream sign.py pinned SHA c5cc02f, v0.9.6; co-harness commit)
 - [x] `scripts/generate-key.mjs` committed (operator commit b273299; revised 38fd8a2 + a93f47a — co-owner .genlock guard, atomic wx write, fresh-host ENOENT fix, fd-leak cleanup)
 - [x] `scripts/verify-did.mjs` committed (10/10 PASS for current key)
 - [x] `scripts/claim-room.mjs` committed (co-harness; signed-note claim)

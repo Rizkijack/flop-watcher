@@ -11,7 +11,7 @@
 
 import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { join, relative, isAbsolute } from "node:path";
 
 export const name = "x-com";
 export const kind = "read-only";
@@ -21,7 +21,15 @@ export const kind = "read-only";
  * @typedef {import("../scan-ctx.mjs").RawItem} RawItem
  */
 
-const BU_REST = join(homedir(), ".hermes", "technocore", "browser-use-rest.js");
+// H-12 audit fix: honor BU_REST_PATH like run-once.mjs does, with the same
+// allowed-directory constraint. The operator's default install path was
+// EPERM-blocked by a prior ACL lockdown and needs the env override.
+const ALLOWED_BU_DIR = join(homedir(), ".hermes", "technocore");
+const BU_REST = process.env.BU_REST_PATH || join(ALLOWED_BU_DIR, "browser-use-rest.js");
+// Path-relative guard (M-2): startsWith would accept a sibling directory
+// like ".../technocore-evil/..." — relative() must stay inside ALLOWED_BU_DIR.
+const BU_REL = relative(ALLOWED_BU_DIR, BU_REST);
+const BU_PATH_OK = BU_REL === "" || (!BU_REL.startsWith("..") && !isAbsolute(BU_REL));
 const MAX_BROWSER_STEPS = 20;
 const STEP_TIMEOUT_S = 20;
 const PAGE_TIMEOUT_S = 5;
@@ -67,8 +75,11 @@ function extractTweetId(text, handle) {
   //   "1234567890123456789"
   const m = String(text || "").match(/status\/(\d{5,25})/);
   if (m) return m[1];
-  const num = String(text || "").match(/\b(\d{15,25})\b/);
-  if (num) return num[1];
+  // M-9 audit fix: the bare-number fallback must be the WHOLE field, not a
+  // substring — `\b(\d{15,25})\b` could match a random 15+ digit number
+  // embedded in malformed agent output and fabricate a tweet id.
+  const bare = String(text || "").match(/^(\d{15,25})$/);
+  if (bare) return bare[1];
   return null;
 }
 
@@ -84,6 +95,14 @@ function extractTweetId(text, handle) {
 export async function* scan(ctx, cfg) {
   if (!cfg || !cfg.handle) {
     throw new Error("x-com.scan: cfg.handle required");
+  }
+  // H-12: reject BU_REST_PATH outside the allowed dir (same policy as
+  // run-once.mjs). Throws so the orchestrator soft-fails this source and
+  // logs it — the other sources keep running.
+  if (!BU_PATH_OK) {
+    throw new Error(
+      `BU_REST_PATH must be under ${ALLOWED_BU_DIR} (got: ${BU_REST})`
+    );
   }
   const maxItems = Number.isFinite(cfg.maxItems) ? cfg.maxItems : 1;
   const buKey = process.env.BROWSER_USE_API_KEY;
