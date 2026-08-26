@@ -1,8 +1,7 @@
 # flop-watcher
 
-> **Status: M0–M5 complete + audit Stage 0-5 fully remediated (2026-08-27).
-> M6 (cron cutover) in progress — will flip to "complete" only after the
-> first cron-driven digest is verified.**
+> **Status: M0–M6 complete (2026-08-27). Live: cron-driven signed digests
+> to `/r/lobby` every 6h (verified 2026-08-27 01:01 WIB).**
 > See [`docs/production-runbook.md`](./docs/production-runbook.md)
 > execution-log table for the full stage-by-stage record.
 
