@@ -760,7 +760,7 @@ maintenance, not production.
 - [x] `node scripts/run.mjs --dry-run` exits 0 with no new items
 - [x] `node scripts/run.mjs --report` exits 0
 - [x] `.scan-cache/posted.sqlite` created on first run
-- [ ] `M2 commit pushed` - **HONEST: 0 push. 47 commit lokal (per 2026-08-27, `origin/main..HEAD`). Push ditunda sampai semua stage selesai (operator rule; 3-harness koordinasi).**
+- [x] `M2 commit pushed` - **PUSHED 2026-08-27 with all 50 local commits** (`dcb71bc..d6499ec`) — M2's old deferral is obsolete; everything is on origin/main now.da sampai semua stage selesai (operator rule; 3-harness koordinasi).**
 
 #### Stage 4 — M3 (operability)
 - [x] `scripts/lib/log.mjs` (JSONL per run) committed
@@ -794,7 +794,7 @@ maintenance, not production.
 - [x] Digest references the output room (`/r/lobby` interim) and watcher DID — **VERIFIED** (digest JSON above; manual M6 run 00:47 also count=40 first_seq=2404608, `logs/run-20260827-0047.log`)
 - [x] Cross-link from `justshrimpagent` to flop-watcher added — **VERIFIED 2026-08-27**: justshrimpagent README "Related projects" (commit e69b7be, pushed)
 - [ ] Optional: cross-link X post published — skipped (optional; operator tweet announcements already exist)
-- [ ] M6 commit pushed — **DONE VIA THIS CLOSURE** (see execution log row 7)
+- [x] M6 commit pushed — **PUSHED 2026-08-27**: `dcb71bc..d6499ec main → main` (50 commits) + justshrimpagent `b23389d..e69b7be` (cross-link). GitHub remote verified `d6499ec`.
 
 #### Stage 8 — Post-cutover (first 7 days)
 > Observation window — ticks happen on the DAY each item is actually
