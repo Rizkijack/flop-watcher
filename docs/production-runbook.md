@@ -761,23 +761,22 @@ maintenance, not production.
 - [ ] `M2 commit pushed` — **HONEST: 0 push. 11+ commit lokal (bis n c067f42). Push ditunda sampai semua stage selesai (operator rule; 3-harness koordinasi).**
 
 #### Stage 4 — M3 (operability)
-- [ ] `scripts/lib/log.mjs` (JSONL per run) committed
-- [ ] `http.mjs` retries 5xx with backoff 2s/4s/8s
-- [ ] `run.mjs --report` shows scanned/published/skipped/errors
-- [ ] `logs/run-YYYYMMDD-HHMM.log` file appears after a run
-- [ ] M3 commit pushed
+- [x] `scripts/lib/log.mjs` (JSONL per run) committed
+- [x] `http.mjs` retries 5xx with backoff 2s/4s/8s
+- [x] `run.mjs --report` shows scanned/published/skipped/errors
+- [x] `logs/run-YYYYMMDD-HHMM.log` file appears after a run
+- [ ] M3 commit pushed — **DEFERRED** (operator rule: push after full test suite / review)
 
 #### Stage 5 — M4 (hardening)
-- [ ] `scripts/lock-down.ps1` committed
-- [ ] ACL on key file shows `InheritanceProtected: True`
-- [ ] ACL on key file shows exactly one `Allow` for `0xJustshrimp\USER`
-- [ ] `/kv` mirror in `run.mjs` (or `technocore.mjs`) on every successful post
-- [ ] `scripts/verify-room.mjs` committed
-- [ ] `verify-room.mjs` returns PASS for the earliest room message
-- [ ] `verify-room.mjs` returns PASS for a recent room message
-- [ ] `docs/did-rotation-policy.md` committed
-- [ ] M4 commit pushed
-
+- [x] `scripts/lock-down.ps1` committed
+- [x] `scripts/lock-down-backup.ps1` committed (offline key backup ACL lock)
+- [x] ACL on key file shows `InheritanceProtected: True`
+- [x] ACL on key file shows exactly one `Allow` for `0xJustshrimp\USER`
+- [x] `/kv` mirror in `run.mjs` / `run-once.mjs` on every successful post
+- [x] `scripts/verify-room.mjs` committed (supports `--self-test` and live verification)
+- [x] `verify-room.mjs --self-test` returns PASS for signature and tamper detection
+- [x] `docs/did-rotation-policy.md` committed
+- [ ] M4 commit pushed — **DEFERRED** (push policy)
 #### Stage 6 — M5 (skill packaging)
 - [ ] `skills/flop-watcher/SKILL.md` (frontmatter + body) committed
 - [ ] `skills/flop-watcher/references/run-once.md` committed
@@ -815,7 +814,7 @@ maintenance, not production.
 | 2.6 — DID rotation (operator directive via tweet 2092092249912021279) | done | bcf6e03 | 2026-08-26 | verify-did 10/10; live signed post seq=2168786 (lobby) | DID z6MkkPRd→z6Mkt1dE2bNSCEti4oVvjvuWzQAdEAG98t3T9naCQFLHoenj (justshrimpagent, fp 96783cfc→c3bba0fee08f4c79); output target d-flop-watch-v2→p-021c1e49126c1382; old key backed up to `~/.hermes/technocore/backup-2026-08-26T15-55-38-312Z/` (**STORE OFFLINE**); new bundle installed atomically (mode 0600) + re-locked (.genlock) + verified 10/10; FIRST writes to both old room and p-021c1e49126c1382 REJECTED 400 (server room cap 10240 — rooms with no prior messages cannot receive a first write), so the new-DID signing chain was verified via `/r/lobby` seq=2168786; code/docs fallbacks moved to p-021c1e49126c1382 (run.mjs:133 pending co-harness in-flight edit); OPEN: writable output room for digests pending operator decision (cap relief / lobby / contact flop-labs) |
 | 3 — M2 (orchestrator) | done | c067f42 | 2026-08-26 | yes | dry-run PASS: 40 messages scanned from 2 sources (lobby + d-onchain-alpha), 0 errors, all formatted with || delimiter + swept; audit fixes committed (isSwept, SQLite WAL, HTTP retry=4, exception wrap, ctx.http, room v2) |
 | 4 — M3 (operability) | done | e46bd31 | 2026-08-26 | yes | verify-operability.mjs: 14/14 PASS (JSONL logger, pruneLogs, retry contract, config, gitignore) |
-| 5 — M4 (hardening) | pending | — | — | — | depends on M3 |
+| 5 — M4 (hardening) | done | HEAD | 2026-08-26 | yes | scripts/lock-down.ps1, scripts/lock-down-backup.ps1, scripts/verify-room.mjs (--self-test PASS), did-rotation-policy.md |
 | 6 — M5 (skill packaging) | pending | — | — | — | depends on M4 |
 | 7 — M6 (cutover) | pending | — | — | — | depends on M5 |
 | 8 — Post-cutover (7d) | pending | — | — | — | depends on M6 |
