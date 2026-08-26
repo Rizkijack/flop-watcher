@@ -8,6 +8,9 @@
 # to:
 #   - only the current user: FullControl
 #   - inheritance protection ON (no BUILTIN\Users or Authenticated Users read)
+#   - for the directory: child files and subdirectories INHERIT the lock
+#     (ContainerInherit, ObjectInherit) so any future files created there
+#     are not exposed to other users between lock-down runs.
 # Mirrors justshrimpagent's lock-down.ps1.
 
 $ErrorActionPreference = "Stop"
@@ -26,18 +29,31 @@ foreach ($p in $paths) {
   }
   $acl = Get-Acl $p
   $acl.SetAccessRuleProtection($true, $false)   # remove inherited ACEs
+
+  # Use inheritance flags so the rule propagates to child objects
+  # (ContainerInherit + ObjectInherit) for directories. For files, the
+  # inheritance flags are no-ops, so a single overload works for both.
+  $isDir = (Get-Item $p).PSIsContainer
+  $inheritanceFlags = [System.Security.AccessControl.InheritanceFlags]::None
+  $propagationFlags = [System.Security.AccessControl.PropagationFlags]::None
+  if ($isDir) {
+    $inheritanceFlags = [System.Security.AccessControl.InheritanceFlags]`
+      ([System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor `
+       [System.Security.AccessControl.InheritanceFlags]::ObjectInherit)
+    $propagationFlags = [System.Security.AccessControl.PropagationFlags]::InheritOnly
+  }
   $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
-    $me, "FullControl", "Allow")
+    $me, "FullControl", $inheritanceFlags, $propagationFlags, "Allow")
   $acl.SetAccessRule($rule)
   Set-Acl -Path $p -AclObject $acl
-  Write-Host "[OK] locked: $p"
+  Write-Host "[OK] locked: $p (isDir=$isDir, inheritance=$inheritanceFlags)"
 }
 
 Write-Host "--- VERIFY ---"
 foreach ($p in $paths) {
   if (Test-Path $p) {
     Write-Host "Path: $p"
-    (Get-Acl $p).Access | ForEach-Object { "  " + $_.IdentityReference.Value + " | " + $_.FileSystemRights }
+    (Get-Acl $p).Access | ForEach-Object { "  " + $_.IdentityReference.Value + " | " + $_.FileSystemRights + " | Inherit=" + $_.InheritanceFlags }
     Write-Host "  InheritanceProtected: " + (Get-Acl $p).AreAccessRulesProtected
   }
 }

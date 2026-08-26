@@ -52,7 +52,7 @@ try {
 }
 const { did, fingerprint } = bundle;
 
-const ROOM = process.env.FLOP_WATCHER_ROOM || bundle.output_room || "p-021c1e49126c1382";
+const ROOM = process.env.FLOP_WATCHER_ROOM || bundle.output_room || "lobby";
 
 // --- Browser Use helper path (H-1: constrain to allowed directory) ---
 const ALLOWED_BU_DIR = join(homedir(), ".hermes", "technocore");
