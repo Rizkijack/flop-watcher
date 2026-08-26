@@ -73,7 +73,8 @@ posts — **not** a separate watcher DID.
   private key but reveal nothing that lets an attacker forge.
 - Every signed message. The whole point of signing is that anyone can
   verify offline, so messages are not confidential.
-- The mirror notes under `/kv/did-<fp2>/<rest14>/log/...` (sharded namespace).
+- The mirror notes under `/kv/did-<fp2>/<fp-rest14>-log-<seq>` (flat-key
+  form — the /kv route has no multi-segment keys; corrected 2026-08-27).
 - The SQLite cache (`posted` table). It contains only `{source,
   item_id, seq, room, ts}` — no key material, no X tokens, no
   passwords.
@@ -85,8 +86,8 @@ posts — **not** a separate watcher DID.
 ### Generation (M1)
 
 - Generated once, by the operator, on the operator's machine.
-- Use the **same** Node snippet that justshrimpagent uses (vendored
-  under `skills/flop-watcher/references/generate-key.mjs` at M5).
+- Use `scripts/generate-key.mjs` (committed in this repo; the same
+  Node snippet pattern justshrimpagent uses).
 - Save to `~/.hermes/technocore/flop_watcher_key.json` with the
   schema:
   ```json
@@ -94,7 +95,7 @@ posts — **not** a separate watcher DID.
     "did":           "did:key:z6Mk…",
     "fingerprint":   "<16 hex chars>",
     "rawPubHex":     "<64 hex chars>",
-    "privPem":       "-----BEGIN PRIVATE KEY-----\n…\n-----END PRIVATE KEY-----\n",
+    "privPem":       "-----BEGIN <PRIVATE KEY>-----\n…\n-----END <PRIVATE KEY>-----\n",
     "pubPem":        "-----BEGIN PUBLIC KEY-----\n…\n-----END PUBLIC KEY-----\n",
     "output_room":   "lobby",
     "output_room_owner": true

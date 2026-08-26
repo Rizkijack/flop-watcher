@@ -24,6 +24,7 @@ import { homedir } from "node:os";
 
 import { loadKey } from "./lib/key.mjs";
 import { postSayJson, postSetUnsigned } from "./lib/post-signed.mjs";
+import { nextRoomNonce } from "./lib/technocore.mjs";
 import { formatSummary } from "./lib/format.mjs";
 
 // --- CLI parsing ---
@@ -33,12 +34,16 @@ const positional = args.filter((a) => !a.startsWith("--"));
 const DEFAULT_TWEET =
   "https://x.com/CryptoHayes/status/2092270863370400254";
 const TWEET_URL = positional[0] || DEFAULT_TWEET;
-const NONCE = positional[1] || "1";
+// M-18 (audit 2026-08-27): default nonce used to be "1" — the server
+// rejects DUPLICATE nonces per (did, room), so a second live run in the
+// same room was guaranteed 400. Now `null` = auto-resolve via the server
+// counter (+ monotonic ms fallback), same as the orchestrator.
+const NONCE_ARG = positional[1] || null;
 const SOURCE = "x.com/CryptoHayes";
 
 // --- Nonce validation (H-5: validate early, not deep in sayPayload) ---
-if (!/^[0-9]{1,19}$/.test(NONCE)) {
-  console.error(`ERR invalid nonce: ${NONCE} (must be 1-19 ASCII digits)`);
+if (NONCE_ARG !== null && !/^[0-9]{1,19}$/.test(NONCE_ARG)) {
+  console.error(`ERR invalid nonce: ${NONCE_ARG} (must be 1-19 ASCII digits)`);
   process.exit(2);
 }
 
@@ -75,7 +80,7 @@ const BU_REST =
 // --- Dry-run short-circuit: scan + format only, no sign/post/mirror ---
 if (dryRun) {
   console.error(
-    `# dry-run: would post to room=${ROOM} nonce=${NONCE}\n` +
+    `# dry-run: would post to room=${ROOM} nonce=${NONCE_ARG ?? "auto"}\n` +
       `# dry-run: did=${did}\n# dry-run: fingerprint=${fingerprint}\n` +
       `# dry-run: key_path=${bundle._path}\n# dry-run: bu_rest=${BU_REST}`
   );
@@ -159,15 +164,21 @@ console.error(`# summary (${summary.length} chars):`);
 console.error(summary);
 
 // --- 3. Sign + POST via the JSON-body lane ---
+// M-18: auto-resolve the nonce unless the caller pinned one explicitly.
+const nonce = NONCE_ARG === null ? String(await nextRoomNonce(ROOM, did)) : NONCE_ARG;
 const result = await postSayJson({
   key: bundle,
   room: ROOM,
-  nonce: NONCE,
+  nonce,
   text: summary,
 });
 console.error(`# post: HTTP ${result.status}  seq=${result.seq}`);
 if (!String(result.status).startsWith("2")) {
   console.error(result.body.slice(-600));
+  if (NONCE_ARG === null) {
+    console.error(`# FAIL: HTTP ${result.status} with auto-resolved nonce (${nonce}) — ` +
+      `possible cross-process nonce collision or duplicate text; pass an explicit nonce to retry`);
+  }
   process.exit(1);
 }
 
@@ -200,5 +211,5 @@ if (result.seq !== null) {
 }
 
 console.log(
-  `posted seq=${result.seq} room=${ROOM} nonce=${NONCE} did=${did}`
+  `posted seq=${result.seq} room=${ROOM} nonce=${nonce} did=${did}`
 );

@@ -36,20 +36,25 @@ function extractMessages(body) {
 
 /**
  * Scan a single Technocore room for items newer than `since`.
+ * Skips messages authored by the watcher's own DID (H-13 audit fix
+ * 2026-08-27): the output room (lobby) is part of the scan surface and
+ * without self-exclusion the watcher would re-ingest its own signed
+ * digests as new items — an unbounded self-feed echo loop.
  *
- * @param {ScanCtx} _ctx
+ * @param {ScanCtx} ctx
  * @param {object} cfg
  * @param {string} cfg.room           Room to scan (e.g. "lobby", "d-onchain-alpha").
  * @param {number} [cfg.since=0]      Only yield items with seq > since.
  * @param {number} [cfg.limit=20]     Cap on items per call (1..200).
  * @returns {AsyncGenerator<RawItem>}
  */
-export async function* scan(_ctx, cfg) {
+export async function* scan(ctx, cfg) {
   if (!cfg || !cfg.room) {
     throw new Error("technocore-room.scan: cfg.room required");
   }
   const since = Number.isFinite(cfg.since) ? cfg.since : 0;
   const limit = Number.isFinite(cfg.limit) ? cfg.limit : 20;
+  const selfDid = ctx?.key?.did || null;
   const url = `${BASE}/r/${encodeURIComponent(cfg.room)}?format=json&since=${since}&limit=${limit}`;
 
   const res = await fetchJson(url, { method: "GET" });
@@ -61,6 +66,12 @@ export async function* scan(_ctx, cfg) {
   for (const row of messages) {
     if (!row || typeof row.seq !== "number") continue;
     if (row.seq <= since) continue;
+    // H-13: drop our own messages (from row.did or row.from when from
+    // carries the did:key directly).
+    if (selfDid) {
+      const rowDid = String(row.did || row.from || "");
+      if (rowDid === selfDid) continue;
+    }
     // P0 FIX CRIT-01: namespace item_id by room to avoid PK collision
     // between lobby seq=42 and d-onchain-alpha seq=42. See
     // docs/workflow.md §2 and docs/architecture.md § dedup.

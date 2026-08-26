@@ -8,11 +8,16 @@
 
 import { loadKey } from "./lib/key.mjs";
 import { postSayJson, postSetUnsigned } from "./lib/post-signed.mjs";
+import { nextRoomNonce } from "./lib/technocore.mjs";
 import { formatSummary } from "./lib/format.mjs";
 
 const key = loadKey();
 const room = process.env.FLOP_WATCHER_ROOM || key.output_room || "lobby";
-const nonce = process.argv[2] || "1";
+// M-18 (audit 2026-08-27): default nonce "1" guaranteed a 400 on the
+// second live run in the same room (server rejects duplicate nonces).
+// null = auto-resolve (server counter + monotonic ms fallback).
+const nonceArg = process.argv[2] || null;
+const nonce = nonceArg === null ? String(await nextRoomNonce(room, key.did)) : nonceArg;
 
 // Static test item — no Browser Use needed.
 const item = {
@@ -37,7 +42,13 @@ const result = await postSayJson({ key, room, nonce, text: summary });
 console.error(`# post: HTTP ${result.status} seq=${result.seq}`);
 if (!String(result.status).startsWith("2")) {
   console.error(result.body.slice(-600));
-  console.error("# FAIL: signing chain broken");
+  console.error(
+    nonceArg === null
+      ? `# FAIL: post rejected (HTTP ${result.status}) with auto-resolved nonce — ` +
+        `signing chain is only 'broken' if verify-did.mjs fails; otherwise check ` +
+        `nonce/room (retry with an explicit nonce argument)`
+      : `# FAIL: post rejected (HTTP ${result.status}) — check nonce/room/body above`
+  );
   process.exit(1);
 }
 

@@ -119,6 +119,15 @@ try {
   cache = openCache();
 } catch (e) {
   process.stderr.write(`# cache open failed: ${e.message}\n`);
+  // L-4 (audit 2026-08-27): every early-exit path must leave a log trace.
+  log.event({
+    level: "error",
+    action: "cache_open_fail",
+    source: "orchestrator",
+    ok: false,
+    msg: e.message,
+  });
+  log.close();
   process.exit(2);
 }
 
@@ -250,13 +259,32 @@ for await (const item of iterateSources()) {
     continue;
   }
 
-  cache.markPosted({
-    source: item.source,
-    item_id: item.item_id,
-    posted_seq: result.seq,
-    room,
-    posted_at: now,
-  });
+  // M-12 (audit 2026-08-27): markPosted is the only DB call in the loop
+  // that could throw (disk full / I/O) — an unwrapped throw would crash
+  // the run AFTER the post landed, leaving the item uncached → duplicate
+  // repost on the next run. Log loudly and continue.
+  try {
+    cache.markPosted({
+      source: item.source,
+      item_id: item.item_id,
+      posted_seq: result.seq,
+      room,
+      posted_at: now,
+    });
+  } catch (e) {
+    log.event({
+      level: "error",
+      action: "cache_mark_fail",
+      source: item.source,
+      item_id: item.item_id,
+      ok: false,
+      msg: e.message,
+    });
+    process.stderr.write(
+      `# cache.markPosted failed for ${item.item_id}: ${e.message} ` +
+        `(item IS posted — next run may reprocess it)\n`
+    );
+  }
 
   log.event({
     level: "info",

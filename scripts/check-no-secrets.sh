@@ -50,10 +50,14 @@ case "$SCOPE" in
 esac
 
 # --- Pattern 1: PEM private key headers ---
+# H-14 (audit 2026-08-27): the pattern starts with dashes ("-----BEGIN"),
+# so bare `grep "$PEM_PATTERN"` parsed it as an OPTION cluster and died with
+# "unknown option" -> the `|| true` swallowed it -> PEM detection silently
+# never ran (false-negative gate). `-e` marks it explicitly as a pattern.
 PEM_PATTERN='-----BEGIN (ENCRYPTED )?((ED25519|ED 25519|EC|RSA|OPENSSH|DSA|PGP) )?PRIVATE KEY( BLOCK)?-----'
 PEM_HITS=""
 if [ "${#FILES[@]}" -gt 0 ]; then
-  PEM_HITS=$(grep -rIEHn "$PEM_PATTERN" "${FILES[@]}" 2>/dev/null || true)
+  PEM_HITS=$(grep -rIEHn -e "$PEM_PATTERN" "${FILES[@]}" 2>/dev/null || true)
 else
   ylw "(no files — skipping PEM scan; nothing to check)"
 fi
