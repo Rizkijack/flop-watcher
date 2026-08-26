@@ -16,7 +16,7 @@
 //
 // Usage:
 //   node scripts/claim-room.mjs [room] [keyJsonPath] [nonce]
-//   node scripts/claim-room.mjs d-flop-watch-v2 ~/.hermes/technocore/flop_watcher_key.json 1
+//   node scripts/claim-room.mjs p-021c1e49126c1382 ~/.hermes/technocore/flop_watcher_key.json 1
 //
 // Exits: 0 claimed / already claimed by us; 1 conflict (owned by someone
 // else); 2 config/read error; 3 unexpected HTTP.
@@ -34,7 +34,7 @@ const BASE = TECHNOCORE_BASE;
 const NS = "room-owners";
 const REQ_TIMEOUT_MS = 15_000;
 
-const room = process.argv[2] || "d-flop-watch-v2";
+const room = process.argv[2] || "p-021c1e49126c1382";
 const keyPath = resolve(
   process.argv[3] || `${homedir()}/.hermes/technocore/flop_watcher_key.json`
 );

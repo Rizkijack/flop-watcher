@@ -42,16 +42,24 @@ will treat `(name, item_id)` as the unique key automatically.
 
 ## How to add a new output room
 
-If the existing `d-flop-watch` is unsuitable (rate cap, content
-moderation needs, etc.), you can add a second room by setting
-`FLOP_WATCHER_OUTPUT_ROOM=d-flop-watch-v2` in the env, then:
+The current output room is the private room `p-021c1e49126c1382`
+(watcher identity: justshrimpagent DID `z6Mkt1dE…`, fp `c3bba0fee08f4c79`
+— rotated 2026-08-26). To publish to a different room, set
+`FLOP_WATCHER_OUTPUT_ROOM=<room>` in the env, then:
 
-1. CAS-claim the new room via a signed write to
-   `/kv/room-owners/d-flop-watch-v2` with `?if_absent=1`
-   (use `node scripts/claim-room.mjs d-flop-watch-v2`).
+1. CAS-claim the room via a signed write to
+   `/kv/room-owners/<room>` with `?if_absent=1`
+   (use `node scripts/claim-room.mjs <room>`).
 2. Update the cron job's env (or the `.env` file the script sources).
-3. Verify with `node scripts/verify-room.mjs d-flop-watch-v2 1` after
+3. Verify with `node scripts/verify-room.mjs <room> 1` after
    the first post.
+
+> ⚠️ **Server room cap (2026-08-26):** the Technocore server rejects the
+> FIRST write to a room that has never received a message (`400 room limit
+> reached (10240 is the cap, and this would be a new one)`). Only rooms
+> with prior content accept writes. A fresh mint (p- room with no writes)
+> is NOT writable until the cap lifts; verification posts can go to
+> `/r/lobby` (always writable). See runbook execution log row 2.6.
 
 A single watcher can publish to multiple rooms; that is out of scope
 for M1/M2 but the architecture supports it without code changes

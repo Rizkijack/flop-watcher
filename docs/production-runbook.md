@@ -728,7 +728,7 @@ maintenance, not production.
 - [x] Key file at `~/.hermes/technocore/flop_watcher_key.json` (+ copy in repo root, both gitignored)
 - [x] `did` is 55-char `did:key:z6Mk…`
 - [x] `fingerprint` is 16 hex chars — 96783cfc222e3408
-- [x] `output_room: "d-flop-watch-v2"` set in bundle (note: abandoned d-flop-watch, owner-less after 2026-08-26 incident; v2 is the active room)
+- [x] `output_room: "d-flop-watch-v2"` set in bundle (note: abandoned d-flop-watch, owner-less after 2026-08-26 incident; v2 was the active room — ROTATED 2026-08-26 to `p-021c1e49126c1382` / DID z6Mkt1dE, see execution log row 2.6)
 - [x] Room `d-flop-watch-v2` CAS-claimed at `/kv/room-owners/d-flop-watch-v2` (HTTP 200, readback = our did, signed-note lane)
 - [x] `scripts/lib/post-signed.mjs` vendored (Node port of upstream sign.py pinned SHA c5cc02f, v0.9.6; co-harness commit)
 - [x] `scripts/generate-key.mjs` committed (operator commit b273299; revised 38fd8a2 + a93f47a — co-owner .genlock guard, atomic wx write, fresh-host ENOENT fix, fd-leak cleanup)
@@ -812,6 +812,7 @@ maintenance, not production.
 | 1 — M0 (docs + guard) | done | e137828 | 2026-08-26 | yes | docs set, hardened .gitignore, secret-guard live + verified |
 | 1.5 — Audit fixes (pre-M1) | done | eb2fc0d | 2026-08-26 | yes | 2 medium audit findings fixed; protocol drift vs upstream v0.9.6 corrected in 5 docs + 3 scripts; signer live-verified against technocore.chat |
 | 2 — M1 (single source) | done | c067f42 | 2026-08-26 | yes | DID z6MkkPRd minted+verified 10/10; room d-flop-watch-v2 claimed (owned); signing chain verified end-to-end (HTTP 200, seq=2141680 to lobby); audit fixes + review fixes committed; Browser Use content issue deferred (static text used for verification) |
+| 2.6 — DID rotation (operator directive via tweet 2092092249912021279) | done | (docs commit follows) | 2026-08-26 | verify-did 10/10; live signed post seq=2168786 (lobby) | DID z6MkkPRd→z6Mkt1dE2bNSCEti4oVvjvuWzQAdEAG98t3T9naCQFLHoenj (justshrimpagent, fp 96783cfc→c3bba0fee08f4c79); output target d-flop-watch-v2→p-021c1e49126c1382; old key backed up to `~/.hermes/technocore/backup-2026-08-26T15-55-38-312Z/` (**STORE OFFLINE**); new bundle installed atomically (mode 0600) + re-locked (.genlock) + verified 10/10; FIRST writes to both old room and p-021c1e49126c1382 REJECTED 400 (server room cap 10240 — rooms with no prior messages cannot receive a first write), so the new-DID signing chain was verified via `/r/lobby` seq=2168786; code/docs fallbacks moved to p-021c1e49126c1382 (run.mjs:133 pending co-harness in-flight edit); OPEN: writable output room for digests pending operator decision (cap relief / lobby / contact flop-labs) |
 | 3 — M2 (orchestrator) | done | c067f42 | 2026-08-26 | yes | dry-run PASS: 40 messages scanned from 2 sources (lobby + d-onchain-alpha), 0 errors, all formatted with || delimiter + swept; audit fixes committed (isSwept, SQLite WAL, HTTP retry=4, exception wrap, ctx.http, room v2) |
 | 4 — M3 (operability) | done | e46bd31 | 2026-08-26 | yes | verify-operability.mjs: 14/14 PASS (JSONL logger, pruneLogs, retry contract, config, gitignore) |
 | 5 — M4 (hardening) | pending | — | — | — | depends on M3 |

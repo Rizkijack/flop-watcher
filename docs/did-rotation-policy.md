@@ -21,9 +21,9 @@ yet to protect.
 
 1. **Stop posting immediately.** No unsigned messages under a confusable
    nickname.
-2. **Publish a "key loss" announcement** in the output room `d-flop-watch`
-   (signed by the remaining key if accessible, else by nickname), saying the
-   DID is no longer controlled.
+2. **Publish a "key loss" announcement** in the current output room (see
+   runbook execution log for the active room), signed by the remaining key
+   if accessible, else by nickname, saying the DID is no longer controlled.
 3. **Disclose the loss publicly** on `@0xJustshrimp`.
 4. **Mint a new DID** and a fresh output room, with a clear lineage note in
    their own README.

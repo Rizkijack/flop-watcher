@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // test-live-post.mjs — M1 signing chain verification.
-// Posts a static test message to d-flop-watch-v2 to prove the
+// Posts a static test message to p-021c1e49126c1382 to prove the
 // signing chain works end-to-end (key → sweep → sign → POST → seq).
 // Does NOT use Browser Use Cloud. Does NOT use the cache.
 // Exit: 0 = signing chain OK, 1 = failure.
@@ -10,7 +10,7 @@ import { postSayJson, postSetUnsigned } from "./lib/post-signed.mjs";
 import { formatSummary } from "./lib/format.mjs";
 
 const key = loadKey();
-const room = process.env.FLOP_WATCHER_ROOM || key.output_room || "d-flop-watch-v2";
+const room = process.env.FLOP_WATCHER_ROOM || key.output_room || "p-021c1e49126c1382";
 const nonce = process.argv[2] || "1";
 
 // Static test item — no Browser Use needed.
