@@ -26,7 +26,9 @@ if [ "${FLOP_WATCHER_ROTATE:-0}" != "1" ]; then
   exit 5
 fi
 
-KEY_DIR="${FLOP_WATCHER_KEY_DIR:-$USERPROFILE/.hermes/technocore}"
+# Prefer Windows $USERPROFILE (native), fall back to $HOME on POSIX.
+_KEYHOME="${USERPROFILE:-$HOME}"
+KEY_DIR="${FLOP_WATCHER_KEY_DIR:-$_KEYHOME/.hermes/technocore}"
 KEY_PATH="${FLOP_WATCHER_KEY_PATH:-$KEY_DIR/flop_watcher_key.json}"
 LOCK_PATH="$KEY_DIR/.genlock"
 TS="$(date -u +%Y%m%dT%H%M%SZ)"

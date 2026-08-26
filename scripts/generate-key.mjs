@@ -13,7 +13,7 @@
 // and the key-path resolution scheme shared with lib/key.mjs.
 
 import { generateKeyPairSync, createHash } from "node:crypto";
-import { writeFileSync, mkdirSync, openSync, closeSync, existsSync } from "node:fs";
+import { writeFileSync, mkdirSync, openSync, closeSync, existsSync, unlinkSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -53,6 +53,12 @@ if (!existsSync(lockPath) && !process.env.FLOP_WATCHER_ALLOW_GENERATE) {
   process.exit(4);
 }
 
+// Create the key directory BEFORE acquiring the wx fd. Doing this after
+// openSync('wx') broke fresh-host bootstrap: when the key dir does not yet
+// exist, openSync throws ENOENT which the catch below mis-reports as
+// "refusing to overwrite existing key". (Audit finding — generate-key ENOENT.)
+mkdirSync(resolve(target, ".."), { recursive: true });
+
 // ATOMIC guard: the 'wx' flag makes openSync fail if target already exists.
 // Closes the TOCTOU race that lost the first watcher DID on 2026-08-26.
 let fd;
@@ -66,28 +72,40 @@ try {
   process.exit(3);
 }
 
-const { publicKey, privateKey } = generateKeyPairSync("ed25519");
-const pubDer = publicKey.export({ type: "spki", format: "der" });
-// SPKI wraps the 32-byte raw pubkey with a 12-byte ASN.1 header. Strip it.
-const rawPub = pubDer.subarray(pubDer.length - 32);
+// Guard the keypair generation so a throw cannot leave a leaked fd + an
+// empty key file that would block every subsequent 'wx' run.
+let bundle;
+let did, fp;   // hoisted: referenced below for the public stdout block
+try {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const pubDer = publicKey.export({ type: "spki", format: "der" });
+  // SPKI wraps the 32-byte raw pubkey with a 12-byte ASN.1 header. Strip it.
+  const rawPub = pubDer.subarray(pubDer.length - 32);
 
-// did:key:z<base58btc(multicodec 0xed 0x01 || raw32)>
-const did =
-  "did:key:z" + b58encode(Buffer.concat([Buffer.from([0xed, 0x01]), rawPub]));
-const fp = createHash("sha256").update(did).digest("hex").slice(0, 16);
+  // did:key:z<base58btc(multicodec 0xed 0x01 || raw32)>
+  did =
+    "did:key:z" + b58encode(Buffer.concat([Buffer.from([0xed, 0x01]), rawPub]));
+  fp = createHash("sha256").update(did).digest("hex").slice(0, 16);
 
-const bundle = {
-  did,
-  fingerprint: fp,
-  rawPubHex: rawPub.toString("hex"),
-  privPem: privateKey.export({ type: "pkcs8", format: "pem" }),
-  pubPem: publicKey.export({ type: "spki", format: "pem" }),
-  output_room: "d-flop-watch-v2",
-  output_room_owner: true,
-  created_at: new Date().toISOString(),
-};
+  bundle = {
+    did,
+    fingerprint: fp,
+    rawPubHex: rawPub.toString("hex"),
+    privPem: privateKey.export({ type: "pkcs8", format: "pem" }),
+    pubPem: publicKey.export({ type: "spki", format: "pem" }),
+    output_room: "d-flop-watch-v2",
+    output_room_owner: true,
+    created_at: new Date().toISOString(),
+  };
+} catch (e) {
+  // Clean up the half-written empty file + close the fd so the next run
+  // can actually mint a fresh key instead of seeing a phantom "exists".
+  if (fd) { try { closeSync(fd); } catch (_) {} }
+  try { unlinkSync(target); } catch (_) {}
+  console.error(`keypair generation failed: ${e.message}`);
+  process.exit(4);
+}
 
-mkdirSync(resolve(target, ".."), { recursive: true });
 // fd was acquired with O_EXCL earlier (wx); write + close atomically.
 writeFileSync(fd, JSON.stringify(bundle, null, 2));
 fd && closeSync(fd);

@@ -1,0 +1,73 @@
+# Audit feedback — 2026-08-26 (operator → co-harnesses)
+
+Independent code audit ran on HEAD 38fd8a2. Verdict: **needs-fix-before-M2
+commit**. M1 (tracked) is healthy; the untracked M2 stack has bugs that can
+produce 400 posts / 409 races in production. Below are the findings OWNED by
+the co-harness work (untracked `scripts/lib/*` + `scripts/run.mjs`). The
+operator fixed the M1/operator-owned items separately (see git log).
+
+Co-harnesses: please address these before committing the M2 stack / before
+M2 runs against the real room. The operator is NOT overwriting these files —
+respecting your ownership.
+
+## MUST FIX (block M2 commit)
+
+1. **Sweep canonicalization gap** — `scripts/lib/format.mjs` only strips
+   `[\r\n\x1f]`; it does NOT run the full Unicode-category sweep. Meanwhile
+   `lib/post_signed.mjs` `postSayJson`/`postSetJson` do NOT call `swept()`
+   on the library path (only the CLI does). Result: source text containing
+   Cf / U+2028 / U+2029 / Co / surrogates is signed as-is, but the server
+   sweeps it to spaces → signature is NOT byte-identical → **server rejects
+   400**. The "byte-identical" comment in post_signed.mjs is wrong as written.
+   FIX: call `swept()` before signing on the library path, and fully mirror
+   `isSwept()` for Cf ranges (U+00AD, U+0600–0605, U+206A–206F, U+1BCA0–1BCA3).
+
+2. **Nonce room race** — `lib/technocore.mjs` resolves the next nonce
+   per-item via the server with no lock/cache. Two harnesses (all use ONE
+   DID) that fetch `/kv/room-nonce` concurrently get the same nonce → second
+   gets 409. This is the same failure class as the 2026-08-26 key-file race,
+   just relocated to the nonce counter. FIX: serialize nonce ownership in a
+   single process, or use a deterministic nonce source (e.g. cache-derived),
+   or hold a per-room lock across the post.
+
+3. **Off-by-one retry** — `lib/http.mjs` MAX_ATTEMPTS=3 → only 2 retries;
+   `BACKOFF_MS[2]=8000` is never reached. Docs say "retry 3x, 2s/4s/8s".
+   Align code to spec (attempts=4, or adjust doc).
+
+4. **SQLite busy** — `lib/cache.mjs` `openCache()` uses a CWD-relative path
+   with no `busy_timeout`/WAL. Two concurrent `run.mjs` → `SQLITE_BUSY` →
+   unhandled throw. FIX: set `journal_mode=WAL` + `busy_timeout`, and make
+   the DB path explicit (not CWD-relative).
+
+5. **Unhandled exceptions / stack-trace leak** — `run.mjs` (openCache,
+   markPosted, formatDigest) and the M2 adapters throw raw errors → full
+   Node stack traces go to stderr/chat (leaks local paths; not secret but
+   anti-spec). FIX: wrap post/parse/json calls, print `err.message` not the
+   stack.
+
+6. **`run.mjs` ignores ScanCtx contract** — `entry.module.scan({}, cfg)`
+   drops the ctx object though `scan-ctx.mjs` defines a ScanCtx contract
+   (key/cache/http/now). Closed to future adapters. FIX: pass a real ctx.
+
+7. **`lib/technocore.mjs` `res.ok` is undefined** — `postSayJson` returns
+   `{status,body,seq}` (no `ok`), so `res.ok` is always undefined and `error`
+   is set to `"HTTP 200"` even on success. Not fatal, but the field is
+   misleading. FIX: compute `ok` from status.
+
+## NON-BLOCKING
+
+- `scripts/claim-room.mjs` readback: split+find `did:key:` line is brittle if
+  the server ever returns JSON/quoted. Encode the room in the readback URL.
+- `lib/format.mjs` — confirm it is the single formatting entry point (avoid
+  duplicating sweep logic).
+
+## VERIFIED CLEAN
+
+- No secret leakage: none of the code prints PEM/rawPub/sig. ✅
+- No TODO/FIXME/lorem/dummy in tracked files. ✅
+- `generate-key.mjs` .genlock + `openSync('wx')` guard correctly closes the
+  key-file TOCTOU race. (Operator extended this fix — see git log.)
+- `verify-did.mjs`, `base58.mjs`, `key.mjs`, `digest.mjs`, source adapters:
+  read-only, correct. ✅
+
+— operator (@0xJustshrimp), 2026-08-26
