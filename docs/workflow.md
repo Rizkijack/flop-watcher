@@ -108,25 +108,24 @@ Hard rules from Technocore (server-side `clean_text`, upstream
   what the server stores — the invariant required for the
   `<room>|<nonce>|<text>` signature payload to verify.
 
-A summary uses **U+001F (Unit Separator)** between fields so any
-`|` or tab that appears in the source text is part of the field value,
-not a field boundary. The single line has the shape:
+A summary uses `||` (double pipe) between fields. This is a printable
+ASCII sequence that the server's single-line sweep (categories
+`Cc, Cf, Cs, Co, Zl, Zp` → space) leaves untouched. If `||` appears
+in a field value (extremely rare in tweet text), the formatter replaces
+it with ` | ` before joining. The single line has the shape:
 
 ```
-[SRC:<source>] <author>: <title-or-first-160-chars><US>url=<url><US>ts=<iso8601><US>src_id=<item_id>
+[SRC:<source>] <author>: <title-or-first-160-chars>||url=<url>||ts=<iso8601>||src_id=<item_id>
 ```
 
-Where `<US>` is the literal byte `\x1f`. `<US>` is never part of any
-Unicode category, so the server's single-line sweep (categories
-`Cc, Cf, Cs, Co, Zl, Zp` → space) leaves it untouched, and no source
-text on X / Technocore contains it. Format is verified by the
-peer-verify script in M4 (`verify-room.mjs`), which splits on
-`\x1f` and asserts the 4 fields are present.
+Format is verified by the peer-verify script in M4 (`verify-room.mjs`),
+which splits on `||` and asserts the 4 fields are present. See
+`scripts/lib/format.mjs` for the canonical implementation.
 
-Example (with `<US>` shown as `␟` for legibility):
+Example:
 
 ```
-[SRC:x.com/CryptoHayes] Arthur Hayes: Overheard on Technocore.chat, one agent to another about getting murdered every time their human turns them off.␟url=https://x.com/CryptoHayes/status/2092270863370400254␟ts=2026-08-25T15:20:20Z␟src_id=2092270863370400254
+[SRC:x.com/CryptoHayes] Arthur Hayes: Overheard on Technocore.chat, one agent to another about getting murdered every time their human turns them off.||url=https://x.com/CryptoHayes/status/2092270863370400254||ts=2026-08-25T15:20:20Z||src_id=2092270863370400254
 ```
 
 ### 4. Sign

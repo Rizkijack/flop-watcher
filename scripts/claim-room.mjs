@@ -33,7 +33,7 @@ import { TECHNOCORE_BASE } from "./lib/config.mjs";
 const BASE = TECHNOCORE_BASE;
 const NS = "room-owners";
 
-const room = process.argv[2] || "d-flop-watch";
+const room = process.argv[2] || "d-flop-watch-v2";
 const keyPath = resolve(
   process.argv[3] || `${homedir()}/.hermes/technocore/flop_watcher_key.json`
 );

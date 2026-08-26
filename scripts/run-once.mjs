@@ -22,7 +22,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import { homedir } from "node:os";
 
-import { loadKey, resolveKeyPath } from "./lib/key.mjs";
+import { loadKey } from "./lib/key.mjs";
 import { postSayJson, postSetUnsigned } from "./lib/post-signed.mjs";
 import { formatSummary } from "./lib/format.mjs";
 
@@ -52,7 +52,7 @@ try {
 }
 const { did, fingerprint } = bundle;
 
-const ROOM = process.env.FLOP_WATCHER_ROOM || "d-flop-watch";
+const ROOM = process.env.FLOP_WATCHER_ROOM || bundle.output_room || "d-flop-watch-v2";
 
 // --- Browser Use helper path (H-1: constrain to allowed directory) ---
 const ALLOWED_BU_DIR = join(homedir(), ".hermes", "technocore");
@@ -72,7 +72,7 @@ if (dryRun) {
   console.error(
     `# dry-run: would post to room=${ROOM} nonce=${NONCE}\n` +
       `# dry-run: did=${did}\n# dry-run: fingerprint=${fingerprint}\n` +
-      `# dry-run: key_path=${KEY_PATH}\n# dry-run: bu_rest=${BU_REST}`
+      `# dry-run: key_path=${bundle._path}\n# dry-run: bu_rest=${BU_REST}`
   );
   // We still need the Browser Use Cloud output to produce a summary.
   // The user is opting in to the cost; downstream steps are skipped.

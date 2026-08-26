@@ -228,10 +228,10 @@ is the canonical version. Key behaviors:
 - **Browser Use helper:** `BU_REST_PATH` env, else
   `~/.hermes/technocore/browser-use-rest.js` (the operator's
   actual install layout).
-- **Field delimiter:** U+001F (Unit Separator). See
+- **Field delimiter:** `||` (double pipe). See
   `docs/workflow.md` §3 for the rationale.
 - **Sweep:** Unicode-category based via `swept()` in
-  `lib/post_signed.mjs`. Byte-identical to the server's `clean_text`.
+  `lib/post-signed.mjs`. Byte-identical to the server's `clean_text`.
 - **Mirror namespace:** sharded per upstream v0.8.0,
   `did-<fp2>/<fp-rest14>/log/<seq>`. Best-effort; failure does not
   fail the run.

@@ -12,7 +12,7 @@
 //    size.
 
 const DEFAULT_TIMEOUT_MS = 15_000;
-const MAX_ATTEMPTS = 3;
+const MAX_ATTEMPTS = 4;
 const BACKOFF_MS = [2_000, 4_000, 8_000];
 const MAX_BODY_CHARS = 1024;
 

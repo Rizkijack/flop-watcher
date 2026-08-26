@@ -62,7 +62,7 @@ CREATE INDEX IF NOT EXISTS idx_posted_at ON posted(posted_at);
  * @property {() => void} vacuum  Run VACUUM (M3+ housekeeping).
  */
 
-const DEFAULT_DB_PATH = join(".scan-cache", "posted.sqlite");
+const DEFAULT_DB_PATH = join(import.meta.dirname, "..", "..", ".scan-cache", "posted.sqlite");
 
 /**
  * Open (or create) the SQLite cache.
@@ -74,6 +74,8 @@ const DEFAULT_DB_PATH = join(".scan-cache", "posted.sqlite");
 export function openCache(dbPath = DEFAULT_DB_PATH) {
   mkdirSync(dirname(dbPath), { recursive: true });
   const db = new DatabaseSync(dbPath);
+  db.exec("PRAGMA journal_mode=WAL");
+  db.exec("PRAGMA busy_timeout=5000");
   db.exec(SCHEMA);
 
   const stmtHas = db.prepare(

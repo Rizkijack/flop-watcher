@@ -1,4 +1,5 @@
-// run.mjs — M2 orchestrator: full loop per docs/workflow.md.
+// run.mjs — M2 orchestrator: full loop per docs/workflow.md, with M3
+// structured JSONL logging via lib/log.mjs.
 //
 // Flow per run:
 //   1. Load watcher DID key (lib/key.mjs).
@@ -14,6 +15,7 @@
 //   5. If published > 0: digest.format(...) → emit chat-line JSON to stdout
 //                         + human summary to stderr.
 //      If published == 0: silent exit (cron contract).
+//   6. Log every step to logs/run-YYYYMMDD-HHMM.log (lib/log.mjs).
 //
 // Flags:
 //   --dry-run       do scan + format only; skip postSigned
@@ -28,8 +30,7 @@
 //   FLOP_WATCHER_OUTPUT_ROOM=<room>     (default: key.output_room)
 //   BROWSER_USE_API_KEY                 (required for x-com source)
 //
-// Out of scope for M2 (M3+):
-//   - structured JSONL logs (logs/run-YYYYMMDD-HHMM.log)
+// Out of scope for M3 (M4+):
 //   - /kv mirror (M4: per-post mirror to /kv/did-<fp>/log/<seq>)
 //   - peer verify script (M4)
 //   - room-claim / cron cutover (M4 / M6)
@@ -39,6 +40,7 @@ import { openCache } from "./lib/cache.mjs";
 import { formatSummary } from "./lib/format.mjs";
 import { formatDigest } from "./lib/digest.mjs";
 import { postSigned } from "./lib/technocore.mjs";
+import { fetchJson, fetchText } from "./lib/http.mjs";
 
 import * as xCom from "./lib/sources/x-com.mjs";
 import * as tcRoom from "./lib/sources/technocore-room.mjs";
@@ -70,9 +72,24 @@ const dryRun = flags.has("--dry-run");
 const reportOnly = flags.has("--report");
 const quiet = flags.has("--quiet");
 
+// Open the per-run log early so even early-exit paths (paused, report,
+// key-load failure) leave a trace. Logs dir is gitignored.
+const log = openRunLog({ dir: "logs" });
+log.event({
+  level: "info",
+  action: "start",
+  source: "orchestrator",
+  ok: true,
+  msg: `flags=${[...flags].join(",") || "(none)"} paused=${
+    process.env.FLOP_WATCHER_PAUSED === "1"
+  } dry_run=${dryRun} report_only=${reportOnly} quiet=${quiet}`,
+});
+
 // --- 0. Paused? ---
 if (process.env.FLOP_WATCHER_PAUSED === "1" || flags.has("--paused")) {
   process.stderr.write("# flop-watcher: paused (FLOP_WATCHER_PAUSED=1); exiting 0\n");
+  log.event({ level: "info", action: "exit", source: "orchestrator", ok: true, msg: "paused" });
+  log.close();
   process.exit(0);
 }
 
@@ -80,21 +97,39 @@ if (process.env.FLOP_WATCHER_PAUSED === "1" || flags.has("--paused")) {
 let key;
 try {
   key = loadKey();
+  log.event({
+    level: "info",
+    action: "key_load",
+    source: "orchestrator",
+    ok: true,
+    msg: `did=${key.did} fp=${key.fingerprint}`,
+  });
 } catch (e) {
   process.stderr.write(`# key load failed: ${e.message}\n`);
+  log.event({ level: "error", action: "key_load", source: "orchestrator", ok: false, msg: e.message });
+  log.close();
   process.exit(2);
 }
-const cache = openCache();
+
+let cache;
+try {
+  cache = openCache();
+} catch (e) {
+  process.stderr.write(`# cache open failed: ${e.message}\n`);
+  process.exit(2);
+}
 
 // --- --report short-circuit ---
 if (reportOnly) {
   const s = cache.summary();
   process.stdout.write(JSON.stringify(s, null, 2) + "\n");
+  log.event({ level: "info", action: "report", source: "orchestrator", ok: true, msg: JSON.stringify(s) });
   cache.close();
+  log.close();
   process.exit(0);
 }
 
-const room = process.env.FLOP_WATCHER_OUTPUT_ROOM || key.output_room || "d-flop-watch";
+const room = process.env.FLOP_WATCHER_OUTPUT_ROOM || key.output_room || "d-flop-watch-v2";
 const now = new Date().toISOString();
 
 /**
@@ -104,10 +139,10 @@ const now = new Date().toISOString();
 
 /**
  * Iterate the registry, yielding RawItems. Soft-fails on per-source errors
- * (logs to stderr, continues).
+ * (logs to stderr + JSONL, continues).
  */
 async function* iterateSources() {
-  const ctx = { key, cache, room, http: null, now };
+  const ctx = { key, cache, room, http: { fetchJson, fetchText }, now };
   for (const entry of SOURCE_REGISTRY) {
     for (const cfg of entry.configs) {
       try {
@@ -115,6 +150,13 @@ async function* iterateSources() {
           yield item;
         }
       } catch (e) {
+        log.event({
+          level: "warn",
+          action: "source_fail",
+          source: entry.module.name,
+          ok: false,
+          msg: `${e.message} cfg=${JSON.stringify(cfg)}`,
+        });
         process.stderr.write(
           `# source ${entry.module.name} (${JSON.stringify(cfg)}) failed: ${e.message}\n`
         );
@@ -142,12 +184,28 @@ for await (const item of iterateSources()) {
   try {
     text = formatSummary(item);
   } catch (e) {
+    log.event({
+      level: "warn",
+      action: "format_fail",
+      source: item.source,
+      item_id: item.item_id,
+      ok: false,
+      msg: e.message,
+    });
     process.stderr.write(`# format failed for ${item.source}/${item.item_id}: ${e.message}\n`);
     errors++;
     continue;
   }
 
   if (dryRun) {
+    log.event({
+      level: "info",
+      action: "dry_run_post",
+      source: item.source,
+      item_id: item.item_id,
+      ok: true,
+      msg: `would post seq-with-nonce=1 to ${room}`,
+    });
     process.stdout.write(
       `[dry-run] would post [${item.source}] ${item.item_id}: ${text}\n`
     );
@@ -160,12 +218,28 @@ for await (const item of iterateSources()) {
   try {
     result = await postSigned({ key, room, text });
   } catch (e) {
+    log.event({
+      level: "error",
+      action: "post_throw",
+      source: item.source,
+      item_id: item.item_id,
+      ok: false,
+      msg: e.message,
+    });
     process.stderr.write(`# postSigned threw for ${item.item_id}: ${e.message}\n`);
     errors++;
     continue;
   }
 
   if (!result.ok) {
+    log.event({
+      level: "error",
+      action: "post_fail",
+      source: item.source,
+      item_id: item.item_id,
+      ok: false,
+      msg: `HTTP ${result.status} ${result.error || ""}`,
+    });
     process.stderr.write(
       `# post failed for ${item.item_id}: HTTP ${result.status} ${result.error || ""}\n`
     );
@@ -181,6 +255,15 @@ for await (const item of iterateSources()) {
     posted_at: now,
   });
 
+  log.event({
+    level: "info",
+    action: "post_ok",
+    source: item.source,
+    item_id: item.item_id,
+    ok: true,
+    msg: `seq=${result.seq} room=${room}`,
+  });
+
   published.push({
     source: item.source,
     item_id: item.item_id,
@@ -191,18 +274,39 @@ for await (const item of iterateSources()) {
 }
 
 // --- 3. Emit digest (if anything was published and not --quiet) ---
-const { chatLine, humanSummary } = formatDigest({ did: key.did, room, items: published });
+let chatLine = null;
+let humanSummary = "";
+try {
+  ({ chatLine, humanSummary } = formatDigest({ did: key.did, room, items: published }));
+} catch (e) {
+  process.stderr.write(`# formatDigest failed: ${e.message}\n`);
+}
 
+const summaryMsg = `scanned=${scanned} published=${published.length} skipped=${skipped} errors=${errors}`;
 process.stderr.write(
-  `# run complete: scanned=${scanned} published=${published.length} ` +
-    `skipped=${skipped} errors=${errors}\n` +
+  `# run complete: ${summaryMsg}\n` +
     (published.length > 0 ? humanSummary + "\n" : "")
 );
+log.event({
+  level: errors > 0 ? "warn" : "info",
+  action: "summary",
+  source: "orchestrator",
+  ok: errors === 0,
+  msg: summaryMsg,
+});
 
 if (chatLine && !quiet) {
   // Single-line JSON to stdout (cron contract).
   process.stdout.write(chatLine + "\n");
+  log.event({
+    level: "info",
+    action: "digest_emit",
+    source: "orchestrator",
+    ok: true,
+    msg: `count=${published.length} first_seq=${published[0]?.seq ?? null}`,
+  });
 }
 
 cache.close();
+log.close();
 process.exit(errors > 0 ? 1 : 0);

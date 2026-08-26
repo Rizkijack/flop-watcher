@@ -90,12 +90,15 @@ function isSwept(ch) {
   // Zp: PARAGRAPH SEPARATOR (U+2029)
   if (cp === 0x2029) return true;
   // Cf: format chars (zero-width joiners, bidi overrides, word joiner,
-  // BOM, etc.)
-  if (cp >= 0x200b && cp <= 0x200f) return true;  // ZWJs + LRM/RLM
-  if (cp >= 0x202a && cp <= 0x202e) return true;  // bidi overrides
-  if (cp >= 0x2060 && cp <= 0x2064) return true;  // word joiner + invisible math
-  if (cp >= 0x2066 && cp <= 0x2069) return true;  // bidi isolates
-  if (cp === 0xfeff) return true;                  // BOM / ZWNBSP
+  // BOM, soft hyphen, Arabic format signs, symmetric swapping, etc.)
+  if (cp === 0x00ad) return true;                  // SOFT HYPHEN
+  if (cp >= 0x0600 && cp <= 0x0605) return true;   // Arabic number signs
+  if (cp >= 0x200b && cp <= 0x200f) return true;   // ZWJs + LRM/RLM
+  if (cp >= 0x202a && cp <= 0x202e) return true;   // bidi overrides
+  if (cp >= 0x2060 && cp <= 0x2064) return true;   // word joiner + invisible math
+  if (cp >= 0x2066 && cp <= 0x206f) return true;   // bidi isolates + symmetric swapping
+  if (cp === 0xfeff) return true;                   // BOM / ZWNBSP
+  if (cp >= 0x1bca0 && cp <= 0x1bca3) return true; // shorthand format controls
   // Cs: surrogates (U+D800..U+DFFF)
   if (cp >= 0xd800 && cp <= 0xdfff) return true;
   // Co: private-use (BMP + planes 15 + 16)
@@ -160,7 +163,10 @@ export function signPayload(privPem, payload) {
  */
 export async function postSayJson({ key, room, nonce, text }) {
   const did = key.did;
-  const sig = signPayload(key.privPem, sayPayload(room, nonce, text));
+  // Defense-in-depth: sweep even if the caller already did. The server's
+  // clean_text is the source of truth; our swept() must match it exactly.
+  const sweptText = swept(text, MAX_TEXT_CHARS);
+  const sig = signPayload(key.privPem, sayPayload(room, nonce, sweptText));
   if (sig.length !== 86) {
     throw new Error(`sig length ${sig.length} != 86; signing pipeline is broken`);
   }
@@ -189,7 +195,9 @@ export async function postSayJson({ key, room, nonce, text }) {
  */
 export async function postSetJson({ key, ns, k, nonce, value, ifAbsent = false }) {
   const did = key.did;
-  const sig = signPayload(key.privPem, setPayload(ns, k, nonce, value));
+  // Defense-in-depth: sweep even if the caller already did.
+  const sweptValue = swept(value, MAX_VALUE_CHARS);
+  const sig = signPayload(key.privPem, setPayload(ns, k, nonce, sweptValue));
   if (sig.length !== 86) {
     throw new Error(`sig length ${sig.length} != 86; signing pipeline is broken`);
   }
