@@ -33,7 +33,7 @@ desktop.ini
 *_flop_watcher_key.json
 
 # Workspace Agent Harness
-.commandcode\
+.commandcode/
 
 # Agent coordination document (LOCAL ONLY).
 #
@@ -51,6 +51,9 @@ desktop.ini
 # .commandcode/taste/taste.md for the operator's preferred structure, or
 # ask the operator for the canonical template.
 agents.md
+
+# Audit reports (local-only, never push)
+AUDIT-*.md
 
 # DID bundles (any wrapper)
 did_bundle.json
