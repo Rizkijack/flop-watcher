@@ -10,8 +10,10 @@
 //   4. For each new item (cache.hasPosted is false):
 //        a. format.summary(item) → single-line text
 //        b. technocore.postSigned({ key, room, text }) → PostResult
-//        c. cache.markPosted(item, seq) on success
-//        d. accumulate into the published list
+//        c. /kv mirror (M4): postSetUnsigned to did-<fp2>/<rest>/log/<seq>
+//           (non-fatal)
+//        d. cache.markPosted(item, seq) on success
+//        e. accumulate into the published list
 //   5. If published > 0: digest.format(...) → emit chat-line JSON to stdout
 //                         + human summary to stderr.
 //      If published == 0: silent exit (cron contract).
@@ -30,16 +32,16 @@
 //   FLOP_WATCHER_OUTPUT_ROOM=<room>     (default: key.output_room)
 //   BROWSER_USE_API_KEY                 (required for x-com source)
 //
-// Out of scope for M3 (M4+):
-//   - /kv mirror (M4: per-post mirror to /kv/did-<fp>/log/<seq>)
-//   - peer verify script (M4)
-//   - room-claim / cron cutover (M4 / M6)
+// Out of scope for M4 (M5+):
+//   - peer verify script (M4 — done via scripts/verify-room.mjs)
+//   - room-claim / cron cutover (M6)
 
 import { loadKey } from "./lib/key.mjs";
 import { openCache } from "./lib/cache.mjs";
 import { formatSummary } from "./lib/format.mjs";
 import { formatDigest } from "./lib/digest.mjs";
 import { postSigned } from "./lib/technocore.mjs";
+import { postSetUnsigned } from "./lib/post-signed.mjs";
 import { openRunLog } from "./lib/log.mjs";
 import { fetchJson, fetchText } from "./lib/http.mjs";
 
@@ -264,6 +266,51 @@ for await (const item of iterateSources()) {
     ok: true,
     msg: `seq=${result.seq} room=${room}`,
   });
+
+  // M4: mirror every successful post to /kv/did-<fp2>/<fp-rest14>/log/<seq>
+  // (sharded namespace per upstream v0.8.0, same scheme as run-once.mjs §4).
+  // NON-FATAL by design: the room post is the source of truth; a mirror
+  // failure must not fail or retry the run.
+  if (result.seq !== null) {
+    const seq = String(result.seq);
+    const noteNs = `did-${key.fingerprint.slice(0, 2)}`;
+    const noteKey = `${key.fingerprint.slice(2)}/log/${seq}`;
+    try {
+      const mirror = await postSetUnsigned({
+        ns: noteNs,
+        key: noteKey,
+        value: text,
+        ifAbsent: true,
+      });
+      const ok = String(mirror.status).startsWith("2");
+      log.event({
+        level: ok ? "info" : "warn",
+        action: ok ? "mirror_ok" : "mirror_non2xx",
+        source: item.source,
+        item_id: item.item_id,
+        ok,
+        msg: `HTTP ${mirror.status} /kv/${noteNs}/${noteKey}`,
+      });
+      if (!ok) {
+        process.stderr.write(
+          `# mirror non-2xx (non-fatal): HTTP ${mirror.status} ` +
+            `${String(mirror.body).slice(-150)}\n`
+        );
+      }
+    } catch (e) {
+      log.event({
+        level: "warn",
+        action: "mirror_fail",
+        source: item.source,
+        item_id: item.item_id,
+        ok: false,
+        msg: e.message,
+      });
+      process.stderr.write(
+        `# mirror failed (room is source of truth): ${e.message}\n`
+      );
+    }
+  }
 
   published.push({
     source: item.source,
