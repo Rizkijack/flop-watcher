@@ -13,7 +13,7 @@
 // and the key-path resolution scheme shared with lib/key.mjs.
 
 import { generateKeyPairSync, createHash } from "node:crypto";
-import { writeFileSync, mkdirSync, openSync, closeSync } from "node:fs";
+import { writeFileSync, mkdirSync, openSync, closeSync, existsSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -31,10 +31,30 @@ function outPath() {
 }
 
 const target = outPath();
-// ATOMIC guard: the 'wx' flag makes writeFileSync fail if target already
-// exists. This closes the TOCTOU race that a plain existsSync() has when
-// two agent harnesses run generate-key on the same shared key file (the
-// cause of the 2026-08-26 key-loss incident). 'wx' = write-exclusive.
+
+// CO-OWNER GUARD (3-harness policy). Refuse to run unless the operator
+// has placed a `.genlock` marker in the same directory as the key file.
+// Sub-agent / co-harness regenerations are denied by default to prevent
+// silent identity churn (the 2026-08-26 incident: 3 harnesses raced on
+// the same shared key file, lost the first watcher DID).
+//
+// Bypass: set FLOP_WATCHER_ALLOW_GENERATE=1 in env. Operator-only.
+const dir = resolve(target, "..");
+const lockPath = join(dir, ".genlock");
+if (!existsSync(lockPath) && !process.env.FLOP_WATCHER_ALLOW_GENERATE) {
+  console.error(
+    `refusing to run without operator lock: ${lockPath}\n` +
+    `a sub-agent / co-harness may not regenerate the watcher key.\n` +
+    `operator path:\n` +
+    `  bash scripts/lock-key.sh                 # create .genlock in the key dir\n` +
+    `or one-off:\n` +
+    `  FLOP_WATCHER_ALLOW_GENERATE=1 node scripts/generate-key.mjs`
+  );
+  process.exit(4);
+}
+
+// ATOMIC guard: the 'wx' flag makes openSync fail if target already exists.
+// Closes the TOCTOU race that lost the first watcher DID on 2026-08-26.
 let fd;
 try {
   fd = openSync(target, "wx");
