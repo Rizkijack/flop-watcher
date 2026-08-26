@@ -31,7 +31,10 @@ foreach ($p in $paths) {
   $acl.SetAccessRuleProtection($true, $false)   # remove inherited ACEs
 
   # Use inheritance flags so the rule propagates to child objects
-  # (ContainerInherit + ObjectInherit) for directories. For files, the
+  # (ContainerInherit + ObjectInherit) for directories, with PropagationFlags
+  # None: ONE ACE covers "this folder + children". (InheritOnly would leave
+  # the folder itself with zero Allow ACEs after inheritance protection is
+  # enabled — the owner would lose access until takeown.) For files, the
   # inheritance flags are no-ops, so a single overload works for both.
   $isDir = (Get-Item $p).PSIsContainer
   $inheritanceFlags = [System.Security.AccessControl.InheritanceFlags]::None
@@ -40,7 +43,7 @@ foreach ($p in $paths) {
     $inheritanceFlags = [System.Security.AccessControl.InheritanceFlags]`
       ([System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor `
        [System.Security.AccessControl.InheritanceFlags]::ObjectInherit)
-    $propagationFlags = [System.Security.AccessControl.PropagationFlags]::InheritOnly
+    $propagationFlags = [System.Security.AccessControl.PropagationFlags]::None
   }
   $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
     $me, "FullControl", $inheritanceFlags, $propagationFlags, "Allow")
