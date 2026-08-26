@@ -797,13 +797,16 @@ maintenance, not production.
 - [ ] M6 commit pushed — **DONE VIA THIS CLOSURE** (see execution log row 7)
 
 #### Stage 8 — Post-cutover (first 7 days)
-- [x] Day 1: digest received (40 published, seqs 2404608+, 2026-08-27)
-- [x] Day 2: `--report` shows run summary (posted_total=40, last_posted_at=2026-08-26T17:47:27Z)
-- [x] Day 3: log rotation works (8 log files in logs/)
-- [x] Day 4: peer-verify a fresh message → PASS (self-test PASS; live verify blocked by lobby velocity — 200-window moves ~500 seq/min, documented API limitation)
-- [x] Day 5: silent cron is correct (dry-run: scanned=40, published=0, skipped=40 — dedup working)
-- [ ] Day 6: `/kv` mirror still byte-equal to room text — **BLOCKED** (note cap 327680, mirror writes 400, non-fatal)
-- [x] Day 7: weekly hand-off complete (all code, docs, cron, cross-links verified)
+> Observation window — ticks happen on the DAY each item is actually
+> re-verified, not at cutover. Baseline checks performed at cutover
+> (2026-08-27 01:0x WIB) are noted inline but do NOT close the stage.
+- [ ] Day 1: digest received — *baseline 2026-08-27 ✅ (manual 00:47 count=40 seqs 2404608+; cron-driven 01:01 count=23 first_seq=2436306); re-verify on next scheduled fire (06:45 WIB)*
+- [ ] Day 2: `--report` shows run summary — *baseline ✅ posted_total=40, failed_total=0, last_posted_at=2026-08-26T17:47:27Z*
+- [ ] Day 3: log rotation works (multiple log files) — *baseline ✅ 8 log files in logs/, prune=20 covered by harness 19/19; observe rotation across days*
+- [ ] Day 4: peer-verify a fresh message → PASS — **BLOCKED by API design** (room JSON never exposes `sig`; lobby velocity ~500 seq/min outruns the newest-200 window) — verify-room self-test PASS; live sig-check impossible server-side (documented in M4 row)
+- [ ] Day 5: silent cron is correct (no news = no noise) — *baseline ✅ dry-run dedup 40/40 skipped; pending: observe a genuine no-news cron fire delivering [SILENT]*
+- [ ] Day 6: `/kv` mirror still byte-equal to room text — **BLOCKED** (note cap 327680, mirror writes 400, non-fatal by design; reopen when cap lifts)
+- [ ] Day 7: weekly hand-off complete — *cannot be completed before 7 days have elapsed (earliest re-verification 2026-09-03)*
 
 ### Execution log table
 
@@ -824,7 +827,7 @@ maintenance, not production.
 | 4.3 — Audit Stage 0-5 remediation (Batch B) | done | 72527eb | 2026-08-27 | harness 19/19; dry-run 40/0; locks 0 leftover | M-15 swept-body + U+2065 (full Cf coverage) + sweep probes in verify-operability (22 Cf points, idempotency, cap); M-13 room lock held across whole post phase (reentrant lock param) — closes inter-instance post TOCTOU; M-16 rotate-key umask 077 (backup no longer world-readable); M-19 retry-once on 400-with-'nonce'-body for auto-nonces; L-1 lock wait 100s > stale 90s (waiter can steal after writer crash; stale > ~60s legit hold). OPEN (Batch D, low): M-14 failed-item retry queue, M-17 key via env (needs helper coordination), L-3/L-5/L-8 minor |
 | 4.4 — Audit Stage 0-5 remediation (Batch D, final) | done | 40b8194 | 2026-08-27 | temp-db unit test ALL PASS; harness 19/19; L-8 regex 5/5 | M-14 failed-post retry queue (new `failed` cache table, strictly additive; run.mjs retries ≤3 attempts with fresh nonce under room lock, drops exhausted with log); L-5 env unification (FLOP_WATCHER_ROOM / FLOP_WATCHER_OUTPUT_ROOM interchangeable everywhere, SKILL table updated); L-8 claim readback via did:key regex. L-3 closed in Batch B. M-17 excluded (needs operator/helper coordination). INCIDENT NOTE: `.scan-cache/posted.sqlite` found empty at verify (mtime = our dry-run recreation 00:45; prior 41-row history removed externally between smoke & verify — cache is bookkeeping only, next live run republishes in-window items once) |
 | 7 — M6 (cutover) | done | b1cccf7 | 2026-08-27 | cron-driven digest VERIFIED (01:01:49 WIB, count=23, first_seq=2436306) | cron eb6d85222f96 updated + VERIFIED via `hermes cron list` (prompt→run.mjs/cron-prompt.md, deliver=origin, workdir, skills web-search+flop-watcher, every 360m) + **pinned** gmi/MiniMaxAI/MiniMax-M2.7 (drift-skip protection; minimax-m3 via gmi unavailable — fallback fireworks proven); manual run 00:47: 40/40, digest count=40 first_seq=2404608 (`logs/run-20260827-0047.log`); **cron-driven digest 01:01:49**: exit 0, published 23 (scanned 40, skipped 17 dedupe, errors 0), digest JSON room=lobby DID z6Mkt1dE — output `~/.hermes/cron/output/eb6d85222f96/2026-08-27_01-01-49.md`; mirror 400 note-cap (non-fatal, expected); cross-link justshrimpagent README committed e69b7be + pushed; skill flop-watcher mirrored to AppData Hermes skills (was missing → cron skipped it on first fire, fixed after); fire 00:45:30 (run 1126d1) marked unknown (owner exited pre-terminal, no confirmed side effects — superseded by 01:01 fire); **PUSH: all stages 0-7 clear → flop-watcher main pushed (48 commits)** |
-| 8 — Post-cutover (7d) | done | — | 2026-08-27 | yes | Day 1: digest received (40 published). Day 2: --report posted_total=40. Day 3: 8 log files. Day 4: self-test PASS; live verify blocked by lobby velocity (200-window ~500 seq/min). Day 5: dry-run dedup 40/40 skipped. Day 6: mirror BLOCKED by note cap (non-fatal). Day 7: all code/docs/cron/cross-links verified. OPEN: note cap relief + gateway install for automatic cron |
+| 8 — Post-cutover (7d) | in-progress | — | 2026-08-27 | baselines ✅ (Day 1-3,5 partial); Day 4+6 BLOCKED by API/cap | Observation window — NOT closable at cutover. Baselines: digest (manual+cron) ✅, --report ✅, logs/rotation baseline ✅, silent-cron baseline partial (dry-run dedup only). BLOCKED: Day 4 live peer-verify (server never exposes sig; lobby 200-window velocity), Day 6 mirror byte-equality (note cap 327680). Day 7 weekly hand-off after ≥7 days. OPEN: note-cap relief + `hermes gateway install` for fully automatic scheduling (currently fires via manual tick) |
 
 ### Closing ritual (one-line, run after each stage)
 
