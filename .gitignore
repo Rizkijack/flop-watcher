@@ -1,0 +1,161 @@
+# ============================================================================
+# flop-watcher — .gitignore
+# ============================================================================
+# Brand: "public, transparent, verifiable". A leaked private file = trust
+# loss. Default stance: anything that could be operational, secret, or
+# runtime state is ignored. Documents and code that DEMONSTRATE trust
+# (README, LICENSE, docs/, scripts/*.mjs) are tracked.
+# ============================================================================
+
+# --- OS / editor noise ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.bak
+
+# ---------------------------------------------------------------------------
+# CRITICAL — key material. NEVER commit. ANY name. ANY extension.
+# ---------------------------------------------------------------------------
+# Ed25519 private keys (PEM or hex)
+*.ed25519.pem
+*.ed25519.key
+*.ed25519_key.json
+*_ed25519_key.json
+*_privkey.json
+*_private_key.json
+*_signing_key.json
+*_watcher_key.json
+*_flop_watcher_key.json
+
+# DID bundles (any wrapper)
+did_bundle.json
+did.json
+identity.json
+
+# DPAPI / encrypted backups (and any incomplete / partial versions)
+*.dpapi.json
+*.dpapi.bak
+*.dpapi.json.bak
+*.dpapi.tmp
+*.protected.json
+
+# Public keys are FINE to commit (they're public), but if you ever stuff
+# a priv + pub in one file (the schema we use), block the whole file.
+# See .gitignore line above: *_ed25519_key.json already covers this.
+
+# ---------------------------------------------------------------------------
+# CRITICAL — secrets in any form.
+# ---------------------------------------------------------------------------
+.env
+.env.local
+.env.*.local
+.envrc
+*.env
+
+# API tokens / keys (file NAMES — not any file containing the word "secret",
+# otherwise legit files like check-no-secrets.sh get ignored)
+*api_key.json
+*apikey.json
+*api-token.json
+*_secret.json
+*_secret.txt
+*_secrets.json
+*_secrets.txt
+*.password
+*.passwd
+*token.txt
+*_token.json
+*_token.txt
+*bearer*.json
+
+# Browser Use Cloud / X / GH / generic
+.browser-use-cache/
+.x-cache/
+.gh-token
+.gh_token
+
+# X / Twitter auth files
+.auth.json
+xauth*
+twitterauth*
+
+# Generic Windows credential store dumps
+*.cred
+*.credential
+
+# ---------------------------------------------------------------------------
+# Runtime state — regenerable, never committed.
+# ---------------------------------------------------------------------------
+.scan-cache/
+.cache/
+state/
+runs/
+logs/
+*.log
+*.log.*
+room-nonce.txt
+flop_watcher_room_state/
+flop_watcher_cache/
+flop_watcher_state/
+.tmp/
+.temps/
+
+# Local DB
+*.sqlite
+*.sqlite-journal
+*.sqlite-shm
+*.sqlite-wal
+posted.db
+posted.sqlite
+
+# Reports / outputs that may contain PII or full payloads
+reports/
+out/
+out-*
+*.out
+*.report
+
+# ---------------------------------------------------------------------------
+# Build / install artifacts.
+# ---------------------------------------------------------------------------
+node_modules/
+dist/
+build/
+__pycache__/
+*.pyc
+*.pyo
+*.wasm
+*.map
+
+# ---------------------------------------------------------------------------
+# Editor / workspace metadata.
+# ---------------------------------------------------------------------------
+*.code-workspace
+.history/
+.copilot/
+
+# ---------------------------------------------------------------------------
+# Misc git hygiene. NOTE: .gitignore itself is intentionally NOT ignored so
+# it stays tracked (it's part of the public trust surface).
+# ---------------------------------------------------------------------------
+.git/
+.gitattributes
+.gitmodules
+
+# ============================================================================
+# Self-check guard (a tracked file that ensures the project ENFORCES its
+# own .gitignore at every clone. The script `scripts/check-no-secrets.sh`
+# (present from M0) greps the entire tracked tree for the patterns below
+# and fails CI / pre-commit if any match. The list is duplicated here so a
+# human reading .gitignore also sees what's being policed.
+# ============================================================================
+# patterns to grep for, case-insensitive:
+#   - "BEGIN PRIVATE KEY"
+#   - "BEGIN ENCRYPTED PRIVATE KEY"
+#   - 64-hex strings in PEM-shaped contexts
+#   - any path matching *key.json, *.pem, *.dpapi.json
