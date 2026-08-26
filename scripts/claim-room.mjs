@@ -106,9 +106,11 @@ if (cr.status === 200) {
     console.error(`CLAIM VERIFY READBACK FAILED: ${e?.message || e}`);
     process.exit(3);
   }
-  const owned =
-    vo.body.split("\n").map(s => s.trim())
-      .find(s => s.startsWith("did:key:")) || "";
+  // L-8 (audit 2026-08-27): extract the did:key by REGEX instead of
+  // line-splitting + prefix matching — resilient to the server wrapping
+  // the note in JSON/quotes or adding headers.
+  const didMatch = vo.body.match(/did:key:z[1-9A-HJ-NP-Za-km-z]{47}/);
+  const owned = didMatch ? didMatch[0] : "";
   console.log("---");
   console.log("# verify owner readback:");
   console.log(owned);

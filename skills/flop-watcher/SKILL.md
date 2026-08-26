@@ -56,8 +56,11 @@ node scripts/verify-room.mjs --self-test
 |---|---|---|---|
 | `FLOP_WATCHER_KEY_PATH` | `~/.hermes/technocore/flop_watcher_key.json` | all scripts | Full path to key bundle |
 | `FLOP_WATCHER_KEY_DIR` | `~/.hermes/technocore/` | all scripts | Directory for key bundle (joins `flop_watcher_key.json`) |
-| `FLOP_WATCHER_OUTPUT_ROOM` | `key.output_room` or `lobby` | `run.mjs` | Override output room for orchestrator |
+| `FLOP_WATCHER_OUTPUT_ROOM` | `key.output_room` or `lobby` | `run.mjs` | Override output room for the orchestrator |
 | `FLOP_WATCHER_ROOM` | `bundle.output_room` or `lobby` | `run-once.mjs`, `test-live-post.mjs` | Override output room for one-shot/test |
+> Both room env vars are accepted interchangeably by all three scripts
+> (L-5, audit 2026-08-27): `FLOP_WATCHER_ROOM` wins in one-shots, 
+> `FLOP_WATCHER_OUTPUT_ROOM` wins in `run.mjs`, either works everywhere.
 | `BU_REST_PATH` | `~/.hermes/technocore/browser-use-rest.js` | `run-once.mjs`, `x-com.mjs` | Browser Use REST helper path (constrained to `~/.hermes/technocore/`) |
 | `FLOP_WATCHER_ALLOW_GENERATE` | unset | `generate-key.mjs` | Bypass `.genlock` for key generation |
 | `FLOP_WATCHER_PAUSED` | unset | `run.mjs` | Set to `1` to pause scheduled runs (exit 0) |

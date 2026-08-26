@@ -12,7 +12,7 @@ import { nextRoomNonce } from "./lib/technocore.mjs";
 import { formatSummary } from "./lib/format.mjs";
 
 const key = loadKey();
-const room = process.env.FLOP_WATCHER_ROOM || key.output_room || "lobby";
+const room = process.env.FLOP_WATCHER_ROOM || process.env.FLOP_WATCHER_OUTPUT_ROOM || key.output_room || "lobby";
 // M-18 (audit 2026-08-27): default nonce "1" guaranteed a 400 on the
 // second live run in the same room (server rejects duplicate nonces).
 // null = auto-resolve (server counter + monotonic ms fallback).

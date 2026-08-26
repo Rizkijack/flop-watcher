@@ -141,7 +141,7 @@ if (reportOnly) {
   process.exit(0);
 }
 
-const room = process.env.FLOP_WATCHER_OUTPUT_ROOM || key.output_room || "lobby";
+const room = process.env.FLOP_WATCHER_OUTPUT_ROOM || process.env.FLOP_WATCHER_ROOM || key.output_room || "lobby";
 const now = new Date().toISOString();
 
 // M-13 (audit 2026-08-27): hold the OUTPUT-ROOM lock for the whole post
@@ -215,6 +215,91 @@ let scanned = 0;
 let skipped = 0;
 let errors = 0;
 
+// --- M-14: retry pass for previously failed posts (audit 2026-08-27) ---
+// Items that failed to post in an earlier run are preserved (pre-formatted
+// text) and retried here with a FRESH nonce while we already hold the room
+// lock. Bounded: MAX_RETRY_ATTEMPTS, then dropped with a log — never retry
+// a genuinely bad item forever.
+if (!dryRun && roomLock) {
+  const MAX_RETRY_ATTEMPTS = 3;
+  for (const row of cache.listFailed()) {
+    if (cache.hasPosted(row.source, row.item_id)) {
+      cache.clearFailed(row.source, row.item_id); // another instance posted it
+      continue;
+    }
+    if (row.attempts >= MAX_RETRY_ATTEMPTS) {
+      log.event({
+        level: "warn",
+        action: "failed_drop",
+        source: row.source,
+        item_id: row.item_id,
+        ok: false,
+        msg: `attempts=${row.attempts} ${row.last_error || ""}`,
+      });
+      process.stderr.write(
+        `# dropping ${row.source}/${row.item_id} after ${row.attempts} failed attempts\n`
+      );
+      cache.clearFailed(row.source, row.item_id);
+      continue;
+    }
+    let r2;
+    try {
+      r2 = await postSigned({ key, room: row.room || room, text: row.text, lock: roomLock });
+    } catch (e) {
+      r2 = { ok: false, status: 0, error: e.message };
+    }
+    if (r2.ok) {
+      published.push({
+        source: row.source,
+        item_id: row.item_id,
+        author: "(retry)",
+        seq: r2.seq,
+        url: null,
+      });
+      cache.markPosted({
+        source: row.source,
+        item_id: row.item_id,
+        posted_seq: r2.seq,
+        room: row.room || room,
+        posted_at: now,
+      });
+      cache.clearFailed(row.source, row.item_id);
+      log.event({
+        level: "info",
+        action: "retry_ok",
+        source: row.source,
+        item_id: row.item_id,
+        ok: true,
+        msg: `seq=${r2.seq} room=${row.room || room}`,
+      });
+      process.stderr.write(`# retried ${row.source}/${row.item_id} -> seq=${r2.seq}\n`);
+    } else {
+      const err = `HTTP ${r2.status} ${r2.error || ""}`;
+      try {
+        cache.markFailed({
+          source: row.source,
+          item_id: row.item_id,
+          text: row.text,
+          room: row.room || room,
+          error: err,
+        });
+      } catch (e2) {
+        log.event({ level: "warn", action: "cache_failed_write", source: row.source, item_id: row.item_id, ok: false, msg: e2.message });
+      }
+      log.event({
+        level: "error",
+        action: "retry_fail",
+        source: row.source,
+        item_id: row.item_id,
+        ok: false,
+        msg: `attempt=${row.attempts + 1} ${err}`,
+      });
+      process.stderr.write(`# retry failed for ${row.source}/${row.item_id}: ${err}\n`);
+      errors++;
+    }
+  }
+}
+
 for await (const item of iterateSources()) {
   scanned++;
   if (cache.hasPosted(item.source, item.item_id)) {
@@ -269,6 +354,12 @@ for await (const item of iterateSources()) {
       msg: e.message,
     });
     process.stderr.write(`# postSigned threw for ${item.item_id}: ${e.message}\n`);
+    // M-14: preserve the item so the next run can retry it (fresh nonce).
+    try {
+      cache.markFailed({ source: item.source, item_id: item.item_id, text, room, error: e.message });
+    } catch (e2) {
+      log.event({ level: "warn", action: "cache_failed_write", source: item.source, item_id: item.item_id, ok: false, msg: e2.message });
+    }
     errors++;
     continue;
   }
@@ -285,6 +376,18 @@ for await (const item of iterateSources()) {
     process.stderr.write(
       `# post failed for ${item.item_id}: HTTP ${result.status} ${result.error || ""}\n`
     );
+    // M-14: preserve the item for a bounded retry on the next run.
+    try {
+      cache.markFailed({
+        source: item.source,
+        item_id: item.item_id,
+        text,
+        room,
+        error: `HTTP ${result.status} ${result.error || ""}`,
+      });
+    } catch (e2) {
+      log.event({ level: "warn", action: "cache_failed_write", source: item.source, item_id: item.item_id, ok: false, msg: e2.message });
+    }
     errors++;
     continue;
   }
