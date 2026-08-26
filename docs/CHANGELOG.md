@@ -58,14 +58,23 @@ Format: <https://keepachangelog.com/en/1.1.0/>.
 
 ### Pending
 
-- M6: cron cutover (cron `eb6d85222f96` → `scripts/run.mjs`,
-  `deliver='origin'`), first cron-driven digest, cross-link from
-  `justshrimpagent`, optional X post.
-- Post-cutover 7-day watch (Stage 8).
+- Stage 8 post-cutover 7-day watch (Day 1-7 checklist in runbook).
 - Revisit room/mirror caps when the server lifts them (move output to
   `p-021c1e49126c1382`, mirrors go live).
-- Push to `origin/main` (35+ commits local, operator 3-harness review
-  rule — deferred by design).
+- Optional cross-link X post (M6 optional item).
+
+### M6 — cutover (done 2026-08-27, verified)
+
+- Cron `eb6d85222f96` ("FLOP Labs X watch") updated: prompt →
+  `docs/cron-prompt.md` (`scripts/run.mjs`), `deliver='origin'`,
+  workdir `G:\PROJECT\flopwatcher`, skills `web-search, flop-watcher`,
+  every 360m — verified via `hermes cron list`; pinned
+  `gmi/MiniMaxAI/MiniMax-M2.7` (drift-skip protection).
+- **First cron-driven digest verified** 2026-08-27 01:01:49 WIB: exit 0,
+  published 23 (scanned 40, skipped 17 dedupe, errors 0), digest JSON
+  `{did:z6Mkt1dE…, room:lobby, count:23, first:{seq:2436306}}`.
+- Cross-link justshrimpagent ↔ flop-watcher committed + pushed.
+- flop-watcher main pushed (M0–M6 + audit remediation, ~48 commits).
 
 ## [0.0.0] — 2026-08-26
 

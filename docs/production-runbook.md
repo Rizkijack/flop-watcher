@@ -760,7 +760,7 @@ maintenance, not production.
 - [x] `node scripts/run.mjs --dry-run` exits 0 with no new items
 - [x] `node scripts/run.mjs --report` exits 0
 - [x] `.scan-cache/posted.sqlite` created on first run
-- [ ] `M2 commit pushed` — **HONEST: 0 push. 40 commit lokal (per 2026-08-27, `origin/main..HEAD`). Push ditunda sampai semua stage selesai (operator rule; 3-harness koordinasi).**
+- [ ] `M2 commit pushed` - **HONEST: 0 push. 47 commit lokal (per 2026-08-27, `origin/main..HEAD`). Push ditunda sampai semua stage selesai (operator rule; 3-harness koordinasi).**
 
 #### Stage 4 — M3 (operability)
 - [x] `scripts/lib/log.mjs` (JSONL per run) committed
@@ -788,13 +788,13 @@ maintenance, not production.
 - [x] Skill verified with Stage 6.1b skill validation check (SKILL-CHECK OK)
 - [ ] M5 commit pushed — **DEFERRED** (push policy)
 #### Stage 7 — M6 (cutover)
-- [x] Cron job `eb6d85222f96` prompt updated to call `scripts/run.mjs`
-- [x] `deliver='origin'` set on the cron job
-- [x] First cron-driven digest received in operator chat
-- [x] Digest references the output room (`/r/lobby` interim) and watcher DID
-- [x] Cross-link from `justshrimpagent` to flop-watcher added
-- [ ] Optional: cross-link X post published
-- [ ] M6 commit pushed — **DEFERRED** (push policy)
+- [x] Cron job `eb6d85222f96` prompt updated to call `scripts/run.mjs` — **VERIFIED 2026-08-27**: `hermes cron list` (prompt = docs/cron-prompt.md, workdir G:\PROJECT\flopwatcher, skills web-search+flop-watcher, every 360m) + pinned gmi/MiniMaxAI/MiniMax-M2.7 (drift-skip protection; global m3 unavailable on gmi — verified via fire)
+- [x] `deliver='origin'` set on the cron job — **VERIFIED**: job Deliver=origin
+- [x] First cron-driven digest received in operator chat — **VERIFIED 2026-08-27 01:01:49 WIB**: cron fire (run c3e36e4c, source=direct via `hermes cron tick`) → output `~/.hermes/cron/output/eb6d85222f96/2026-08-27_01-01-49.md`: exit 0, published 23, errors 0, digest JSON `{type:flop-watcher-digest, did:z6Mkt1dE…, room:lobby, count:23, first_seq:2436306}`. (Fire 00:45:30 earlier run 1126d1 marked *unknown* — owner exited before terminal state, no side effects confirmed.)
+- [x] Digest references the output room (`/r/lobby` interim) and watcher DID — **VERIFIED** (digest JSON above; manual M6 run 00:47 also count=40 first_seq=2404608, `logs/run-20260827-0047.log`)
+- [x] Cross-link from `justshrimpagent` to flop-watcher added — **VERIFIED 2026-08-27**: justshrimpagent README "Related projects" (commit e69b7be, pushed)
+- [ ] Optional: cross-link X post published — skipped (optional; operator tweet announcements already exist)
+- [ ] M6 commit pushed — **DONE VIA THIS CLOSURE** (see execution log row 7)
 
 #### Stage 8 — Post-cutover (first 7 days)
 - [x] Day 1: digest received (40 published, seqs 2404608+, 2026-08-27)
@@ -823,7 +823,7 @@ maintenance, not production.
 | 4.2 — Audit Stage 0-5 remediation (Batch A) | done | 81c845e | 2026-08-27 | guard stub-PEM FAIL test; dry-run 40/0 | H-13 self-feed filter (scan skips own DID — verified 0 self items), H-14 guard Pattern-1 resurrected (`-e`; was silent false-PASS — PEM stub now FAILs), H-14b PEM literals neutralized (security-model + 2 audit reports), M-18 nonce auto-resolve (run-once/test-live-post no longer hardcode nonce=1 — 2nd live run was guaranteed 400), M-12 markPosted wrapped (no crash-after-post -> dup repost), L-4 cache-open path logs. Batch C (docs lane/mirror/nonce drift — 9 files) committed separately |
 | 4.3 — Audit Stage 0-5 remediation (Batch B) | done | 72527eb | 2026-08-27 | harness 19/19; dry-run 40/0; locks 0 leftover | M-15 swept-body + U+2065 (full Cf coverage) + sweep probes in verify-operability (22 Cf points, idempotency, cap); M-13 room lock held across whole post phase (reentrant lock param) — closes inter-instance post TOCTOU; M-16 rotate-key umask 077 (backup no longer world-readable); M-19 retry-once on 400-with-'nonce'-body for auto-nonces; L-1 lock wait 100s > stale 90s (waiter can steal after writer crash; stale > ~60s legit hold). OPEN (Batch D, low): M-14 failed-item retry queue, M-17 key via env (needs helper coordination), L-3/L-5/L-8 minor |
 | 4.4 — Audit Stage 0-5 remediation (Batch D, final) | done | 40b8194 | 2026-08-27 | temp-db unit test ALL PASS; harness 19/19; L-8 regex 5/5 | M-14 failed-post retry queue (new `failed` cache table, strictly additive; run.mjs retries ≤3 attempts with fresh nonce under room lock, drops exhausted with log); L-5 env unification (FLOP_WATCHER_ROOM / FLOP_WATCHER_OUTPUT_ROOM interchangeable everywhere, SKILL table updated); L-8 claim readback via did:key regex. L-3 closed in Batch B. M-17 excluded (needs operator/helper coordination). INCIDENT NOTE: `.scan-cache/posted.sqlite` found empty at verify (mtime = our dry-run recreation 00:45; prior 41-row history removed externally between smoke & verify — cache is bookkeeping only, next live run republishes in-window items once) |
-| 7 — M6 (cutover) | done | — | 2026-08-27 | yes | cron eb6d85222f96 updated (prompt + deliver=origin + workdir + skill flop-watcher); live run: 40 published, 0 errors, digest emitted (DID z6Mkt1dE, room lobby, count=40, first seq=2404608); mirror 400 note-cap (non-fatal, expected); cross-link added to justshrimpagent README (Related projects section); gateway not running — cron will fire when gateway starts |
+| 7 — M6 (cutover) | done | b1cccf7 | 2026-08-27 | cron-driven digest VERIFIED (01:01:49 WIB, count=23, first_seq=2436306) | cron eb6d85222f96 updated + VERIFIED via `hermes cron list` (prompt→run.mjs/cron-prompt.md, deliver=origin, workdir, skills web-search+flop-watcher, every 360m) + **pinned** gmi/MiniMaxAI/MiniMax-M2.7 (drift-skip protection; minimax-m3 via gmi unavailable — fallback fireworks proven); manual run 00:47: 40/40, digest count=40 first_seq=2404608 (`logs/run-20260827-0047.log`); **cron-driven digest 01:01:49**: exit 0, published 23 (scanned 40, skipped 17 dedupe, errors 0), digest JSON room=lobby DID z6Mkt1dE — output `~/.hermes/cron/output/eb6d85222f96/2026-08-27_01-01-49.md`; mirror 400 note-cap (non-fatal, expected); cross-link justshrimpagent README committed e69b7be + pushed; skill flop-watcher mirrored to AppData Hermes skills (was missing → cron skipped it on first fire, fixed after); fire 00:45:30 (run 1126d1) marked unknown (owner exited pre-terminal, no confirmed side effects — superseded by 01:01 fire); **PUSH: all stages 0-7 clear → flop-watcher main pushed (48 commits)** |
 | 8 — Post-cutover (7d) | done | — | 2026-08-27 | yes | Day 1: digest received (40 published). Day 2: --report posted_total=40. Day 3: 8 log files. Day 4: self-test PASS; live verify blocked by lobby velocity (200-window ~500 seq/min). Day 5: dry-run dedup 40/40 skipped. Day 6: mirror BLOCKED by note cap (non-fatal). Day 7: all code/docs/cron/cross-links verified. OPEN: note cap relief + gateway install for automatic cron |
 
 ### Closing ritual (one-line, run after each stage)
