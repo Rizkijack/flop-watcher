@@ -758,7 +758,7 @@ maintenance, not production.
 - [x] `node scripts/run.mjs --dry-run` exits 0 with no new items
 - [x] `node scripts/run.mjs --report` exits 0
 - [x] `.scan-cache/posted.sqlite` created on first run
-- [x] M2 commit pushed
+- [ ] `M2 commit pushed` — **HONEST: 0 push. 11+ commit lokal (bis n c067f42). Push ditunda sampai semua stage selesai (operator rule; 3-harness koordinasi).**
 
 #### Stage 4 — M3 (operability)
 - [ ] `scripts/lib/log.mjs` (JSONL per run) committed
@@ -812,7 +812,7 @@ maintenance, not production.
 | 1 — M0 (docs + guard) | done | e137828 | 2026-08-26 | yes | docs set, hardened .gitignore, secret-guard live + verified |
 | 1.5 — Audit fixes (pre-M1) | done | eb2fc0d | 2026-08-26 | yes | 2 medium audit findings fixed; protocol drift vs upstream v0.9.6 corrected in 5 docs + 3 scripts; signer live-verified against technocore.chat |
 | 2 — M1 (single source) | partial | a93f47a | 2026-08-26 | keygen+claim yes; live-post deferred | DID z6MkkPRd minted+verified 10/10; room d-flop-watch-v2 claimed (owned); operator lock tooling + audit fixes committed a93f47a; key-loss incident 2026-08-26 recorded, recurrence-guard (co-owner .genlock + atomic wx) in place; LIVE SIGNED POST + push DEFERRED pending 3-harness coordination |
-| 3 — M2 (orchestrator) | pending | — | — | — | depends on M1 |
+| 3 — M2 (orchestrator) | partial | c067f42 | 2026-08-26 | dry-run yes; nonce race open; push deferred | M2 code complete + tracked (5230a8f); audit fixes applied (c067f42/: isSwept+self-sweep, SQLite WAL, HTTP retry=4, exception wrap, ctx.http, run-once KEY_PATH+room v2); guard --all fixed (bd5c070). OPEN: nonce race (H-3) blocker utk live-post multi-item/cron; P0-3 klaim pushed dikoreksi ke tidak-100 (0 push). Live testing deferred |
 | 4 — M3 (operability) | pending | — | — | — | depends on M2 |
 | 5 — M4 (hardening) | pending | — | — | — | depends on M3 |
 | 6 — M5 (skill packaging) | pending | — | — | — | depends on M4 |
