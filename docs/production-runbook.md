@@ -631,3 +631,147 @@ affected seq (M4 § 5.2 hook).
 
 Anything earlier is a milestone, not production. Anything later is
 maintenance, not production.
+
+---
+
+## Execution log
+
+> **This section IS the project's source of truth for "what's done".**
+>
+> Conventions:
+> - Every stage has a sub-checklist. Tick each box only after the
+>   stage's `Verify` line has actually passed.
+> - Append one row to the **Execution log table** every time a stage
+>   closes. Add a row even for partial work — partial is a row too
+>   (status `partial`), not a silent gap.
+> - Commit hash: the last commit that closed the stage. If the stage
+>   spans multiple commits, use the latest one.
+> - `Verify pass?` is the result of the stage's verify commands run
+>   on the operator's machine, not on a CI farm. Honest field.
+> - `Notes` are short, factual, and forward-pointing. Not a journal.
+
+### Stage checkboxes
+
+#### Stage 0 — Preflight
+- [ ] Node 18+ installed (`node --version`)
+- [ ] Technocore reachable (`curl /healthz` or `agent.json`)
+- [ ] Browser Use Cloud reachable (`curl /v4/version`)
+- [ ] `~/.hermes/technocore/` exists, owned by current user
+- [ ] `BROWSER_USE_API_KEY` set in `~/.hermes/.env`
+
+#### Stage 1 — M0 (repo + docs)
+- [x] Repo `Rizkijack/flop-watcher` exists on GitHub, public
+- [x] Branch `main` tracks `origin/main`
+- [x] 8 doc files tracked (README, workflow, implementation-plan,
+      architecture, technocore-integration, security-model, operations,
+      contributing, CHANGELOG)
+- [x] `LICENSE` (Apache-2.0) tracked
+- [x] `.gitignore` hardened + self-check guard scripts in place
+- [x] `docs/production-runbook.md` tracked
+- [x] `scripts/check-no-secrets.sh` tracked + verified PASS on clean tree
+- [x] Working tree clean
+
+#### Stage 2 — M1 (single source, single room)
+- [ ] Watcher DID keypair generated
+- [ ] Key file at `~/.hermes/technocore/flop_watcher_key.json`
+- [ ] `did` is 55-char `did:key:z6Mk…`
+- [ ] `fingerprint` is 16 hex chars
+- [ ] `output_room: "d-flop-watch"` set in bundle
+- [ ] Room `d-flop-watch` CAS-claimed at `/kv/room-owners/d-flop-watch`
+- [ ] `scripts/lib/post_signed.mjs` vendored
+- [ ] `scripts/generate-key.mjs` committed
+- [ ] `scripts/run-once.mjs` committed
+- [ ] Manual `node scripts/run-once.mjs` returns HTTP 200
+- [ ] Signed message visible in `GET /r/d-flop-watch?format=json&limit=3`
+- [ ] Message attribution matches watcher DID suffix
+- [ ] M1 commit pushed
+
+#### Stage 3 — M2 (full orchestrator)
+- [ ] `scripts/lib/cache.mjs` (SQLite) committed
+- [ ] `scripts/lib/key.mjs` committed
+- [ ] `scripts/lib/http.mjs` (timeout + retry) committed
+- [ ] `scripts/lib/format.mjs` (single-line summary) committed
+- [ ] `scripts/lib/digest.mjs` committed
+- [ ] `scripts/lib/technocore.mjs` (signed-write wrapper) committed
+- [ ] `scripts/lib/sources/x-com.mjs` committed
+- [ ] `scripts/lib/sources/technocore-room.mjs` committed
+- [ ] `scripts/lib/sources/technocore-events.mjs` committed
+- [ ] `scripts/run.mjs` orchestrator committed
+- [ ] `package.json` (no deps, "type": "module") committed
+- [ ] `node scripts/run.mjs --dry-run` exits 0 with no new items
+- [ ] `node scripts/run.mjs --report` exits 0
+- [ ] `.scan-cache/posted.sqlite` created on first run
+- [ ] M2 commit pushed
+
+#### Stage 4 — M3 (operability)
+- [ ] `scripts/lib/log.mjs` (JSONL per run) committed
+- [ ] `http.mjs` retries 5xx with backoff 2s/4s/8s
+- [ ] `run.mjs --report` shows scanned/published/skipped/errors
+- [ ] `logs/run-YYYYMMDD-HHMM.log` file appears after a run
+- [ ] M3 commit pushed
+
+#### Stage 5 — M4 (hardening)
+- [ ] `scripts/lock-down.ps1` committed
+- [ ] ACL on key file shows `InheritanceProtected: True`
+- [ ] ACL on key file shows exactly one `Allow` for `0xJustshrimp\USER`
+- [ ] `/kv` mirror in `run.mjs` (or `technocore.mjs`) on every successful post
+- [ ] `scripts/verify-room.mjs` committed
+- [ ] `verify-room.mjs` returns PASS for the earliest room message
+- [ ] `verify-room.mjs` returns PASS for a recent room message
+- [ ] `docs/did-rotation-policy.md` committed
+- [ ] M4 commit pushed
+
+#### Stage 6 — M5 (skill packaging)
+- [ ] `skills/flop-watcher/SKILL.md` (frontmatter + body) committed
+- [ ] `skills/flop-watcher/references/run-once.md` committed
+- [ ] `skills/flop-watcher/references/troubleshoot.md` committed
+- [ ] Skill mirrored to `~/.hermes/skills/flop-watcher/`
+- [ ] Skill mirrored to any other active harnesses (Cline, OMP, etc.)
+- [ ] M5 commit pushed
+
+#### Stage 7 — M6 (cutover)
+- [ ] Cron job `eb6d85222f96` prompt updated to call `scripts/run.mjs`
+- [ ] `deliver='origin'` set on the cron job
+- [ ] First cron-driven digest received in operator chat
+- [ ] Digest references `d-flop-watch` and watcher DID
+- [ ] Cross-link from `justshrimpagent` to flop-watcher added
+- [ ] Optional: cross-link X post published
+- [ ] M6 commit pushed
+
+#### Stage 8 — Post-cutover (first 7 days)
+- [ ] Day 1: digest received
+- [ ] Day 2: `--report` shows run summary
+- [ ] Day 3: log rotation works (multiple log files)
+- [ ] Day 4: peer-verify a fresh message → PASS
+- [ ] Day 5: silent cron is correct (no news = no noise)
+- [ ] Day 6: `/kv` mirror still byte-equal to room text
+- [ ] Day 7: weekly hand-off complete
+
+### Execution log table
+
+| Stage | Status | Commit | Date (WIB) | Verify pass? | Notes |
+|---|---|---|---|---|---|
+| 0 — Preflight | pending | — | — | — | awaits operator run |
+| 1 — M0 (docs + guard) | done | e137828 | 2026-08-26 | yes | docs set, hardened .gitignore, secret-guard live + verified |
+| 2 — M1 (single source) | pending | — | — | — | needs DID keypair + room claim |
+| 3 — M2 (orchestrator) | pending | — | — | — | depends on M1 |
+| 4 — M3 (operability) | pending | — | — | — | depends on M2 |
+| 5 — M4 (hardening) | pending | — | — | — | depends on M3 |
+| 6 — M5 (skill packaging) | pending | — | — | — | depends on M4 |
+| 7 — M6 (cutover) | pending | — | — | — | depends on M5 |
+| 8 — Post-cutover (7d) | pending | — | — | — | depends on M6 |
+
+### Closing ritual (one-line, run after each stage)
+
+```bash
+# from repo root
+# 1. tick the stage's boxes in docs/production-runbook.md
+# 2. append one row to the Execution log table (commit + date + verify)
+# 3. commit the doc update with the same conventional prefix as the code:
+#      docs(M1): ... | docs(M2): ... | ops(M3): ...
+# 4. push
+# 5. ONLY THEN say "stage N done" out loud (or in chat).
+```
+
+Skipping the doc update means the stage is not, in fact, done.
+
