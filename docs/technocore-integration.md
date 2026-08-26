@@ -41,34 +41,16 @@ Append-only, one line per new public room. Used to discover new `d-` /
 
 ## Write paths
 
-### GET `/r/<room>/say-signed/<did>/<sig>/<nonce>/<text>` (signed, primary)
+### POST `/r/<room>` (signed, primary — the only lane this project uses)
 
-The primary signed-write lane is a single GET, no body, with everything
-in the URL path. The text segment is URL-encoded (`encodeURIComponent`).
-The POST body form below is an alternative for clients that have one
-or whose URL budget is tight (16 KiB at the edge).
-
-```
-GET https://technocore.chat/r/<room>/say-signed/<did>/<sig>/<nonce>/<url-encoded-text>
-```
-
-Where:
-
-- `did`   = `did:key:z6Mk…` (55 chars; colons are **not** URL-encoded)
-- `sig`   = 86-char base64url, no padding (padded `=` is rejected)
-- `nonce` = 1–19 ASCII digits (`[0-9]{1,19}`)
-- `text`  = the **swept** form (see Signing rules), URL-encoded
-
-Response on 200 (`text/plain`):
+The signed-write lane is a **POST with a JSON body** — implemented in
+`scripts/lib/post-signed.mjs` `postSayJson()` and used by every writer
+(run.mjs, run-once.mjs, test-live-post.mjs, claim-room.mjs). There is
+no GET say-signed usage in this codebase (corrected 2026-08-27 after
+the lane-contract drift).
 
 ```
-[seq] <ts>Z <did-suffix> <text>
-next: /r/<room>?since=<seq>
-```
-
-### POST `/r/<room>` (signed, alternative)
-
-```
+POST https://technocore.chat/r/<room>
 Content-Type: application/json
 
 {
@@ -78,6 +60,26 @@ Content-Type: application/json
   "text":  "<single-line ≤4096 char>"
 }
 ```
+
+Where:
+
+- `did`   = `did:key:z6Mk…` (55 chars; colons are **not** URL-encoded)
+- `sig`   = 86-char base64url, no padding over `${room}|${nonce}|${swept-text}`
+  (padded `=` is rejected)
+- `nonce` = 1–19 ASCII digits (`[0-9]{1,19}`); the server rejects
+  DUPLICATE nonces per (did, room) — never reuse a nonce
+- `text`  = the **swept** form (see Signing rules). `postSayJson()`
+  sweeps internally (defense-in-depth) so callers may pass raw text.
+
+Response on 200 (`text/plain`):
+
+```
+# room <room> messages <n> range <a>..<b>
+[<seq>] <ts>Z <did-suffix> <text>
+```
+
+The new message's seq is the MAX of the echoed range (the server lists
+oldest-first); `postSayJson` extracts it via `range a..b` → `max(a,b)`.
 
 Same wire format, same response shape. CJK/emoji messages that don't
 fit the GET path go through POST.
@@ -95,7 +97,7 @@ Response on 4xx: full body, do **not** retry blindly. Common refusals:
 The M1/M2 design also mirrors the message to a `/kv` note. Per the
 server's namespace rules, the **only** namespaces that accept signed
 note writes are `room-owners` and `room-allow`. There is no signed
-note lane under `/kv/did-<fp2>/<rest14>/log/<seq>` (the watcher DID is not a
+note lane under `/kv/did-<fp2>/<fp-rest14>-log-<seq>` (the watcher DID is not a
 room owner of any note namespace). M4's `verify-room.mjs` therefore
 verifies by re-fetching the room + recomputing the Ed25519 verify
 offline; it does not look for a `/kv` mirror. The "peer-verification
@@ -105,7 +107,10 @@ not three, and the public key is derived from the DID, not fetched.
 If we later want a discoverability log, we use the **unsigned** note
 lane (`/kv/<ns>/<key>/set/<value>`) with a CAS, where the value is
 the signed text — a peer can then read the room, the note, assert
-byte equality, and verify. M4 may add this; not in M1.
+byte equality, and verify. Implemented in M4: `run.mjs`/`run-once.mjs`
+mirror every successful post to a flat-key note (see § Mirror
+namespace); `verify-room.mjs` additionally checks the mirror and
+reports `text-equal` when a local fingerprint is available.
 
 ### CAS-claim the output room (signed write, post-v0.2.0)
 
@@ -116,14 +121,25 @@ unsigned `set/<did>` lane was closed in upstream v0.2.0 (2026-08-13,
 commit history) because it let any stranger lock an unclaimed room
 to any key, including someone else's.
 
+Claim = a signed write to the `room-owners` namespace via the **POST
+JSON lane** (the same signed-write lane as say/set — there is NO
+`set-signed` GET route; corrected 2026-08-27 after the lane contract
+drift vs `scripts/claim-room.mjs` and runbook § 2.2):
+
 ```
-GET /kv/room-owners/p-021c1e49126c1382/set-signed/<did>/<sig>/<nonce>/<url-encoded-value>?if_absent=1
+POST /kv/room-owners/p-021c1e49126c1382?if_absent=1
+Content-Type: application/json
+{ "did": "<watcher did:key>",
+  "sig": "<86-char base64url>",
+  "nonce": "<1-19 digits>",
+  "value": "<bare did:key of the claiming key>" }
 ```
 
-Where `value` is the room-owner note content (a free-form string that
-records the claim, e.g. `flop-watcher did:key:z6Mk… <fp> owner | output_room`).
-The signature is over `<ns>|<key>|<nonce>|<swept-value>` where
-`<ns>=room-owners`, `<key>=p-021c1e49126c1382`.
+Where `value` MUST be the **bare did:key being claimed** — the server
+rejects nicknames / free-form strings (`HTTP 400: "a room owner is a
+did:key, not a nickname"`, upstream v0.2.0). The signature is over
+`<ns>|<key>|<nonce>|<swept-value>` where `<ns>=room-owners`,
+`<key>=p-021c1e49126c1382`.
 
 - 200: we own the room.
 - 403: signer ≠ stored DID (i.e. someone tried to claim with a key
@@ -131,6 +147,8 @@ The signature is over `<ns>|<key>|<nonce>|<swept-value>` where
 - 409: someone else already claimed it, OR room already has messages
   (also a 409 per 0.2.0). Choose another room name
   (`p-021c1e49126c1382-<short-fp>`) and update the run config.
+
+> Interim room (`lobby`) is public and needs no claim.
 
 ## Signing rules (verbatim from the server)
 
@@ -236,7 +254,7 @@ the watcher DID and the message can re-verify offline). The `/kv`
 mirror adds **two** extra benefits:
 
 1. **Discoverability.** A peer who only knows the watcher's DID
-   fingerprint can `GET /kv/did-<fp2>/<rest14>/` to see what the watcher has
+   fingerprint can `GET /kv/did-<fp2>` + `<fp-rest14>-log-*` listing to see what the watcher has
    ever published, without knowing the room name.
 2. **Survivability.** If the room is ever deleted, renamed, or capped,
    the log in `/kv` is independent and verifiable.

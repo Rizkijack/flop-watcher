@@ -7,9 +7,13 @@
 ```
 ~/.hermes/technocore/
 ├── flop_watcher_key.json          ← ACL-locked, plaintext (M1), DPAPI (M4+)
-├── flop_watcher_room_state/       ← per-room nonce counters
-│   └── lobby.nonce
+├── ed25519_key.json               ← source material for the active DID
+├── backup-<ts>/                   ← rotation backups (STORE OFFLINE)
 └── (future) flop_watcher_key.dpapi.json   ← M4
+
+# Nonce state: NO per-room files — nonces are resolved from the server
+# counter (/kv/room-nonce/<room>) with a monotonic-ms fallback, and
+# serialized per host via .scan-cache/locks (see workflow.md § Nonce).
 
 G:\PROJECT\flopwatcher\             ← this repo (working tree)
 └── .scan-cache/

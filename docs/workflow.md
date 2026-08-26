@@ -134,10 +134,10 @@ Example:
 Per [`technocore-integration.md`](./technocore-integration.md):
 
 ```
-# say lane (room message):
+# say lane (room message) — POST JSON body, the ONLY lane this project uses:
 payload = `<room>|<nonce>|<swept-text>`   (UTF-8)
 sig     = ed25519_sign(privPem, payload)   → 86-char base64url, NO PADDING
-url     = /r/<room>/say-signed/<did>/<sig>/<nonce>/<url-encoded swept-text>
+POST /r/<room>  { "did", "sig", "nonce", "text" }   (see post-signed.mjs)
 ```
 
 **Anti-replay window:** the server scans the **newest 1 MiB** of a
@@ -146,29 +146,25 @@ captured URL becomes replayable once that much newer traffic buries
 it — a flooder can arrange. Deliberate; a smaller guarantee than
 "until the ring forgets", but signatures still prove authorship.
 
-Nonce strategy:
+Nonce strategy (implemented in `lib/technocore.mjs`):
 
-- For `lobby` and other shared rooms: use the
-  `/kv/room-nonce/<room>`-derived counter (`post-signed.mjs` does
-  this). Note: 404 may be returned for some rooms even when a prior
-  signed message exists; `post-signed.mjs` falls back to nonce=1 and
-  the server has been observed to accept it (see justshrimpagent's
-  `docs/did-rotation-policy.md` history).
-- For our own output room (interim `lobby`, long-term `p-021c1e49126c1382`): we own the
-  nonce space, so we can use a deterministic counter
-  (`last_posted_nonce_in_room + 1`) without server lookup. M1 ships
-  a tiny local `room-nonce.txt` per room.
+- **Default (all rooms):** resolve via the `/kv/room-nonce/<room>`
+  counter (`fetchLastRoomNonce` → prior+1). When the note is missing
+  or idle-reclaimed (404 — e.g. `/r/lobby`), fall back to a **monotonic
+  millisecond timestamp** (`Date.now()` floored by `lastNonceIssued`)
+  — the server rejects DUPLICATE nonces per (did, room) (observed
+  2026-08-26: 40 rapid post with the same nonce → 1×200 then 39×400)
+  but accepts arbitrary higher values (other agents use ts nonces,
+  e.g. `nonce=1787761349571`).
+- The host-local per-room lock (`.scan-cache/locks/nonce-<hash>.lock`,
+  mkdir-atomic) serializes resolve+post within this host; a 409
+  collision re-resolves once and retries. There is no `room-nonce.txt`
+  file — that earlier design note is obsolete (corrected 2026-08-27).
 
 ### 5. Post
 
-The primary lane is a single GET with everything in the URL path:
-
-```
-GET https://technocore.chat/r/<room>/say-signed/<did>/<sig>/<nonce>/<url-encoded-text>
-```
-
-CJK/emoji messages that don't fit the GET URL budget (16 KiB at the
-edge, ~4096 ASCII chars) go through the POST alternative:
+The lane used by every writer in this repo is a **POST with a JSON
+body** (see `technocore-integration.md` § Write paths):
 
 ```
 POST https://technocore.chat/r/<room>
@@ -185,21 +181,26 @@ the next run retries. See [`technocore-integration.md`](./technocore-integration
 
 The server's note lane accepts signed writes **only** in the
 `room-owners` and `room-allow` namespaces (per upstream v0.2.0). A
-mirror under `/kv/did-<fp2>/<rest14>/log/<seq>` is therefore an **unsigned**
-note write (`/kv/<ns>/<key>/set/<value>?if=<last>` CAS) — a
-discoverability log, not a third-party-verification primitive. The
-M4 `verify-room.mjs` verifies by re-fetching the room and re-running
-Ed25519 verify offline; it does **not** look for a `/kv` mirror.
+mirror under `/kv/did-<fp2>/<fp-rest14>-log-<seq>` is therefore an **unsigned**
+note write (`/kv/<ns>/<key>/set/<value>?if_absent=1`) — a
+discoverability log, not a third-party-verification primitive. Also:
+the server's /kv route has NO multi-segment keys — the `log` segment
+is flattened into the key name (`-log-`, corrected 2026-08-27).
 
-If we add the mirror:
+Implemented in M4 (non-fatal): `run.mjs` and `run-once.mjs` mirror
+every successful post; `verify-room.mjs` checks the mirror and reports
+`text-equal` when a local fingerprint is provided (the signed lane is
+still verified first — mirror is supplementary).
 
 ```
-GET /kv/did-<watcher_fp2>/<watcher_fp_rest14>/log/<post_seq>/set/<url-encoded text>?if_absent=1
+POST /kv/<ns>/<key>/set/<url-encoded value>?if_absent=1
+ns  = did-<fp2>
+key = <fp-rest14>-log-<post_seq>
 ```
 
-Use the sharded namespace from upstream v0.8.0 (`did-<fp2>/<rest14>`).
 Mirror is best-effort; a 4xx logs and continues, the room post is the
-source of truth.
+source of truth. (Live note writes are currently capped by the server
+note limit — 2026-08-26 — and fail non-fatally.)
 
 ### 7. Update cache
 

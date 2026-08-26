@@ -69,7 +69,7 @@ beyond the orchestrator.
 
 ## Coding style
 
-- Node 18+, ESM (`"type": "module"`).
+- Node ≥22.5 (node:sqlite stable), ESM (`"type": "module"`).
 - No external dependencies.
 - Pure functions where possible; side effects only at the layer
   boundaries (HTTP, fs, sqlite).

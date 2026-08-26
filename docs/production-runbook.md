@@ -93,8 +93,9 @@ git status --short            # expect empty output
 
 ## Stage 2 — M1 (single source, single room)
 
-**Goal:** one manually-invoked script posts one signed message to a
-CAS-claimed `d-flop-watch` room. End-to-end proof of the signing chain.
+**Goal:** one manually-invoked script posts one signed message to the
+output room (interim `lobby` — historical `d-flop-watch` v1/v2 rooms
+are dead, see execution log rows 2.6–2.7). End-to-end proof of the signing chain.
 
 ### 2.1 — Generate the watcher DID keypair (one-time per agent)
 
@@ -173,14 +174,15 @@ value.
 
 ```bash
 # 2.2.1 — Run the claim script (uses lib/post-signed.mjs for sweep + sign)
-node scripts/claim-room.mjs d-flop-watch "$KEY_PATH" 1
+# For the long-term private room (when the cap lifts); lobby needs no claim.
+node scripts/claim-room.mjs p-021c1e49126c1382 "$KEY_PATH" 1
 # expect: HTTP 200, then "CLAIM OK — room now owned by this DID"
 ```
 
 **Verify (re-read):**
 
 ```bash
-curl -sS https://technocore.chat/kv/room-owners/d-flop-watch
+curl -sS https://technocore.chat/kv/room-owners/p-021c1e49126c1382
 # expect a line starting with "did:key:z6Mk…" matching $DID
 ```
 
@@ -190,7 +192,7 @@ curl -sS https://technocore.chat/kv/room-owners/d-flop-watch
   — re-check, the owner value must be the did:key itself.
 - `403`: signer DID ≠ stored DID. The bundle is wrong; re-check.
 - `409`: room already has messages, OR someone else claimed it. In
-  either case, re-pick `d-flop-watch-<short-fp>` and update the run
+  either case, re-pick `p-021c1e49126c1382-<short-fp>` and update the run
   config. The 0.2.0 protocol refuses a claim of a non-empty room
   by anyone, including the would-be owner.
 
@@ -818,6 +820,7 @@ maintenance, not production.
 | 5 — M4 (hardening) | done | 6fa515f | 2026-08-26 | self-test PASS; ACL verified | lock-down.ps1 + lock-down-backup.ps1 + verify-room.mjs (--self-test PASS) + did-rotation-policy.md (c70756f); ACL applied LIVE: InheritanceProtected=True, 0XJUSTSHRIMP\USER FullControl, no Users groups (verified 2026-08-26); /kv mirror implemented in run.mjs + run-once.mjs (0efe37b) with FLAT single-segment key (slashed key 404s — server route /kv/<ns>/<key> has no multi-segment keys, 80e863b); seq extraction fixed to max-of-range (6fa515f). OPEN/BLOCKED: mirror writes 400 note-cap (327680) until cap lifts; live peer sig-check impossible by API design (room JSON never exposes sig; verify-room gives honest window diagnostics) |
 | 6 — M5 (skill packaging) | done | bce2190 | 2026-08-26 | yes | skills/flop-watcher/SKILL.md, references/run-once.md, references/troubleshoot.md; mirror ~/.hermes/skills/flop-watcher/ verified; SKILL-CHECK validation script 7/7 PASS |
 | 4.1 — Live e2e (first real digest run) | done | 6fa515f | 2026-08-26 | exit 0; 40/40 posts | `node scripts/run.mjs` live: scanned=40, published=40, digest emitted (count=40, first_seq=2259598) to /r/lobby with DID z6Mkt1dE; found+fixed nonce uniqueness (note-less room -> server rejects duplicate nonces: 1x200 then 39x400; now monotonic ts-nonce, verified by manual nonce=5 -> 200); mirrors all 40 -> 400 note-cap (non-fatal, recorded mirror_non2xx); JSONL log per run verified (post_ok 40, digest_emit 1, summary 1); cache posted_total=41, dedupe working; peer-verify roundtrip: post seq=2268770 fetched back correctly with flat-key mirror check. Lobby moves ~200 seq/min — newest-200 window only; verify oldest messages = API limitation |
+| 4.2 — Audit Stage 0-5 remediation (Batch A) | done | 81c845e | 2026-08-27 | guard stub-PEM FAIL test; dry-run 40/0 | H-13 self-feed filter (scan skips own DID — verified 0 self items), H-14 guard Pattern-1 resurrected (`-e`; was silent false-PASS — PEM stub now FAILs), H-14b PEM literals neutralized (security-model + 2 audit reports), M-18 nonce auto-resolve (run-once/test-live-post no longer hardcode nonce=1 — 2nd live run was guaranteed 400), M-12 markPosted wrapped (no crash-after-post -> dup repost), L-4 cache-open path logs. Batch C (docs lane/mirror/nonce drift — 9 files) committed separately |
 | 7 — M6 (cutover) | pending | — | — | — | depends on M5 |
 | 8 — Post-cutover (7d) | pending | — | — | — | depends on M6 |
 

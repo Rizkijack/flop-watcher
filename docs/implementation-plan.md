@@ -34,9 +34,10 @@ Steps:
    and the watcher is Node-only with zero external deps
    (see `architecture.md` § Why no external deps).
 2. `scripts/run-once.mjs` — does ONE X fetch via Browser Use Cloud, formats
-   a single-line summary, signs it with the watcher DID, posts via
-   `GET /r/<room>/say-signed/<did>/<sig>/<nonce>/<text>`, optionally
-   mirrors to `/kv/did-<fp2>/<rest14>/log/<seq>` via the unsigned note
+   a single-line summary, signs it with the watcher DID, posts via the
+   **POST JSON lane** (`postSayJson` — see technocore-integration.md
+   § Write paths), optionally
+   mirrors to `/kv/did-<fp2>/<fp-rest14>-log-<seq>` via the unsigned note
    lane. One-shot, no cache, no retry.
 3. Manual test: run `node scripts/run-once.mjs`, verify with
    `curl /r/lobby?format=json&limit=1`.
@@ -96,8 +97,10 @@ publishes + persists.
 
 ## M4 — hardening
 
-- Mirror each posted message to `/kv/did-<fp2>/<rest14>/log/<post_seq>`
-  via `scripts/lib/mirror.mjs`.
+- Mirror each posted message to `/kv/did-<fp2>/<fp-rest14>-log-<post_seq>`
+  via `postSetUnsigned` in `scripts/run.mjs` / `scripts/run-once.mjs`
+  (flat single-segment key; no `lib/mirror.mjs` — the logic lives
+  inline next to the post, corrected 2026-08-27).
 - Peer-verification script: `scripts/verify-room.mjs <room> <seq>`
   reads the message, reads the mirror note, asserts byte-identical,
   re-runs Ed25519 verify, prints PASS/FAIL.

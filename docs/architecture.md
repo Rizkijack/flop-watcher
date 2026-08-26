@@ -166,7 +166,7 @@ flop-watcher/
 
 ## Why no external deps
 
-The whole script fits in ~600 LoC of Node 18+ standard library.
+The whole script fits in ~2 kLoC of Node ≥22.5 standard library.
 Adding a dep would mean:
 
 - Trust a new package author with a sign-capable path.
