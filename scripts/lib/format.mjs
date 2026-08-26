@@ -68,12 +68,11 @@ export function formatSummary(item) {
   // Apply the server's single-line sweep so our input is byte-identical
   // to what the server stores. This is the invariant required for the
   // signature payload to verify: the signed bytes must match the stored
-  // bytes. Then hard-cap at the server limit.
-  const cleaned = swept(line, MAX_TEXT_CHARS + 1);
-  if (cleaned.length > MAX_TEXT_CHARS) {
-    return cleaned.slice(0, MAX_TEXT_CHARS);
-  }
-  return cleaned;
+  // bytes. Then hard-truncate to the server limit. Sweep with an
+  // effectively unbounded limit so a long line never throws; the slice
+  // below enforces the cap unconditionally.
+  const cleaned = swept(line, Infinity);
+  return cleaned.slice(0, MAX_TEXT_CHARS);
 }
 
 /**

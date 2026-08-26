@@ -122,19 +122,28 @@ let windowFirst = null;
 let windowLast = null;
 {
   const roomUrl = `${BASE}/r/${encodeURIComponent(room)}?format=json&limit=200`;
-  const res = await fetch(roomUrl);
-  if (!res.ok) {
-    console.error(`failed to fetch room: HTTP ${res.status}`);
+  try {
+    const res = await fetch(roomUrl, { signal: AbortSignal.timeout(15000) });
+    if (!res.ok) {
+      console.error(`failed to fetch room: HTTP ${res.status}`);
+      process.exitCode = 1;
+    } else {
+      const rawText = await res.text();
+      let body;
+      try { body = JSON.parse(rawText); }
+      catch { console.error(`server returned non-JSON: ${rawText.slice(0, 200)}`); process.exitCode = 1; }
+      const messages = Array.isArray(body) ? body : (body && body.messages) || [];
+      windowFirst = messages[0]?.seq ?? null;
+      windowLast = messages[messages.length - 1]?.seq ?? null;
+      row = messages.find((m) => m.seq === targetSeq) || null;
+    }
+  } catch (err) {
+    if (err?.name === "AbortError") {
+      console.error("failed to fetch room: timeout after 15s");
+    } else {
+      console.error(`failed to fetch room: ${err.message}`);
+    }
     process.exitCode = 1;
-  } else {
-    const rawText = await res.text();
-    let body;
-    try { body = JSON.parse(rawText); }
-    catch { console.error(`server returned non-JSON: ${rawText.slice(0, 200)}`); process.exitCode = 1; }
-    const messages = Array.isArray(body) ? body : (body && body.messages) || [];
-    windowFirst = messages[0]?.seq ?? null;
-    windowLast = messages[messages.length - 1]?.seq ?? null;
-    row = messages.find((m) => m.seq === targetSeq) || null;
   }
 }
 
@@ -184,7 +193,7 @@ if (!row) {
         const noteNs = `did-${fp.slice(0, 2)}`;
         const noteKey = `${fp.slice(2)}-log-${targetSeq}`;
         try {
-          const noteRes = await fetch(`${BASE}/kv/${noteNs}/${noteKey}`);
+          const noteRes = await fetch(`${BASE}/kv/${noteNs}/${noteKey}`, { signal: AbortSignal.timeout(15000) });
           if (noteRes.ok) {
             const noteRaw = (await noteRes.text()).trim();
             let noteVal;
@@ -199,8 +208,12 @@ if (!row) {
           } else {
             console.log("text-equal: (mirror note unavailable on server / optional)");
           }
-        } catch {
-          console.log("text-equal: (mirror check skipped)");
+        } catch (err) {
+          if (err?.name === "AbortError") {
+            console.log("text-equal: (mirror check skipped (timeout))");
+          } else {
+            console.log("text-equal: (mirror check skipped)");
+          }
         }
       } else {
         console.log("text-equal: (no local fingerprint provided for mirror check)");

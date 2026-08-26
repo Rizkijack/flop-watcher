@@ -26,8 +26,8 @@
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { homedir } from "node:os";
 import { postSetJson, fetchLastRoomNonce } from "./lib/post-signed.mjs";
+import { resolveKeyPath } from "./lib/key.mjs";
 import { TECHNOCORE_BASE } from "./lib/config.mjs";
 
 const BASE = TECHNOCORE_BASE;
@@ -35,9 +35,10 @@ const NS = "room-owners";
 const REQ_TIMEOUT_MS = 15_000;
 
 const room = process.argv[2] || "p-021c1e49126c1382";
-const keyPath = resolve(
-  process.argv[3] || `${homedir()}/.hermes/technocore/flop_watcher_key.json`
-);
+// argv[3] (explicit key path) wins; otherwise FLOP_WATCHER_KEY_PATH,
+// then FLOP_WATCHER_KEY_DIR, then the default (mirrors lib/key.mjs
+// resolveKeyPath()).
+const keyPath = process.argv[3] ? resolve(process.argv[3]) : resolveKeyPath();
 const nonceArg = process.argv[4];
 
 let bundle;
