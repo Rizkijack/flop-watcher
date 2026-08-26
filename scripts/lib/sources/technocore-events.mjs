@@ -7,11 +7,11 @@
 // Per docs/workflow.md § 1: 1 call / run.
 
 import { fetchText } from "../http.mjs";
+import { TECHNOCORE_BASE } from "../config.mjs";
 
 export const name = "technocore-events";
-export const kind = "read-only";
 
-const BASE = "https://technocore.chat";
+const BASE = TECHNOCORE_BASE;
 
 /**
  * @typedef {import("../scan-ctx.mjs").ScanCtx} ScanCtx

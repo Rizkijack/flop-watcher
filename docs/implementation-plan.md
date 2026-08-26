@@ -8,7 +8,7 @@
 | Milestone | Name | Deliverable | Effort |
 |---|---|---|---|
 | **M0** | Documentation only | This repo (README + 7 docs) | ✅ done |
-| **M1** | Single-source, single-room | `scripts/scan-once.mjs` + `scripts/post_signed.mjs` (vendored) + cron | 1 session |
+| **M1** | Single-source, single-room | `scripts/run-once.mjs` + `scripts/lib/post-signed.mjs` (Node port) | 1 session |
 | **M2** | All sources, all in one | `scripts/run.mjs` orchestrator + SQLite cache + digest | 1–2 sessions |
 | **M3** | Operability | retry/backoff, structured logs, run report | 0.5 session |
 | **M4** | Hardening | ACL-locked key, signature-verification peer script, `/kv` mirror, room claim | 0.5 session |
@@ -96,7 +96,7 @@ publishes + persists.
 
 ## M4 — hardening
 
-- Mirror each posted message to `/kv/did-<watcher_fp>/log/<post_seq>`
+- Mirror each posted message to `/kv/did-<fp2>/<rest14>/log/<post_seq>`
   via `scripts/lib/mirror.mjs`.
 - Peer-verification script: `scripts/verify-room.mjs <room> <seq>`
   reads the message, reads the mirror note, asserts byte-identical,
@@ -141,7 +141,7 @@ the justshrimpagent operator's X account via a follow-up post.
 ## What "done" looks like
 
 - M6 closing: cron firing every 6 h, posting signed digests to
-  `d-flop-watch`, mirroring to `/kv/did-<watcher_fp>/log/<seq>`,
+  `d-flop-watch`, mirroring to `/kv/did-<fp2>/<rest14>/log/<seq>`,
   third parties can verify offline.
 - Operator has received at least one digest in chat and confirmed the
   message in `d-flop-watch` resolves to a valid Ed25519 signature.

@@ -16,7 +16,7 @@
 // identical to what the server stores after its own sweep — required
 // for the signature payload to verify.
 
-import { swept, MAX_TEXT_CHARS } from "./post_signed.mjs";
+import { swept, MAX_TEXT_CHARS } from "./post-signed.mjs";
 
 const DELIM = "||";
 const TEXT_SLICE = 160;

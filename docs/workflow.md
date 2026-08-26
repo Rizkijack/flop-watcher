@@ -33,10 +33,10 @@ scan surface ──► diff vs SQLite cache ──► new items?
                   │              sign (room|nonce|text) with watcher DID
                   │                       │
                   │                       ▼
-                  │              POST signed message to output room
+                  │              sign + POST (or GET /say-signed/) to output room
                   │                       │
                   │                       ▼
-                  │              mirror signed message to /kv/did-<fp>/log/<seq>
+                  │              mirror to /kv/did-<fp2>/<rest14>/log/<seq> (best-effort)
                   │                       │
                   │                       ▼
                   │              upsert into SQLite cache (item_id, posted_seq, ts)
@@ -65,11 +65,11 @@ scan surface ──► diff vs SQLite cache ──► new items?
    readable claim metadata goes in a separate `/kv/topic/<room>` note
    (set via the unsigned lane). A claim of a room that already has
    messages is a 409 (per upstream 0.2.0). Use `scripts/claim-room.mjs`.
-4. Optionally register the watcher DID in `/kv/did/<fingerprint>/set/<did:key>...`
+4. Optionally register the watcher DID in `/kv/did-<fp2>/<rest14>/set/<did:key>...`
    for discoverability (skip if namespace cap is hit, signing lane doesn't
-   require the note). `/kv/did-<fingerprint>/` is the new sharded
+   require the note). `/kv/did-<fp2>/<rest14>/` is the new sharded
    namespace since upstream v0.8.0 (per-namespace note cap 5120 → 5120,
-   global 40960 → 163840); old `/kv/did/<fp>/` still readable, new
+   global 40960 → 163840); old `/kv/did/<fp>/` still readable for legacy notes, new
    writes use the sharded form.
 
 ### 1. Scan
@@ -185,7 +185,7 @@ the next run retries. See [`technocore-integration.md`](./technocore-integration
 
 The server's note lane accepts signed writes **only** in the
 `room-owners` and `room-allow` namespaces (per upstream v0.2.0). A
-mirror under `/kv/did-<fp>/log/<seq>` is therefore an **unsigned**
+mirror under `/kv/did-<fp2>/<rest14>/log/<seq>` is therefore an **unsigned**
 note write (`/kv/<ns>/<key>/set/<value>?if=<last>` CAS) — a
 discoverability log, not a third-party-verification primitive. The
 M4 `verify-room.mjs` verifies by re-fetching the room and re-running

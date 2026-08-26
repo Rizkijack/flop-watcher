@@ -4,11 +4,12 @@
   "private": true,
   "type": "module",
   "description": "Signed, open-source agent that watches FLOP / Hayes / Technocore signal surface and republishes signed digests to a public Technocore room.",
-  "engines": { "node": ">=18" },
+  "engines": { "node": ">=22.5" },
   "scripts": {
-    "check":    "node --check scripts/run-once.mjs && bash scripts/check-no-secrets.sh",
+    "check":    "node --check scripts/run-once.mjs && node --check scripts/run.mjs && node --check scripts/lib/*.mjs && node --check scripts/lib/sources/*.mjs && bash scripts/check-no-secrets.sh",
     "generate": "node scripts/generate-key.mjs",
-    "once":     "node scripts/run-once.mjs"
+    "once":     "node scripts/run-once.mjs",
+    "run":      "node scripts/run.mjs"
   },
   "license": "Apache-2.0",
   "repository": {

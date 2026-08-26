@@ -2,7 +2,7 @@
 //
 // One invocation:
 //   1. fetches a single Hayes tweet via Browser Use Cloud (read-only)
-//   2. formats a single-line summary (U+001F-delimited, swept)
+//   2. formats a single-line summary via lib/format.mjs (|| delimited, swept)
 //   3. signs the summary with the watcher DID
 //   4. POSTs to room `d-flop-watch` via the JSON-body lane
 //   5. mirrors the same text to /kv/did-<fp2>/<fp-rest14>/log/<seq>
@@ -18,17 +18,13 @@
 //
 // Cost: ~$0.01 per run (Browser Use Cloud ~2 steps).
 
-import { readFileSync, existsSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { execFileSync } from "node:child_process";
+import { join } from "node:path";
+import { homedir } from "node:os";
 
-import {
-  swept,
-  postSayJson,
-  postSetUnsigned,
-  MAX_TEXT_CHARS,
-} from "./lib/post_signed.mjs";
+import { loadKey, resolveKeyPath } from "./lib/key.mjs";
+import { postSayJson, postSetUnsigned } from "./lib/post-signed.mjs";
+import { formatSummary } from "./lib/format.mjs";
 
 // --- CLI parsing ---
 const args = process.argv.slice(2);
@@ -40,38 +36,36 @@ const TWEET_URL = positional[0] || DEFAULT_TWEET;
 const NONCE = positional[1] || "1";
 const SOURCE = "x.com/CryptoHayes";
 
-// --- Key path resolution (same scheme as scripts/generate-key.mjs) ---
-function resolveKeyPath() {
-  if (process.env.FLOP_WATCHER_KEY_PATH) {
-    return process.env.FLOP_WATCHER_KEY_PATH;
-  }
-  if (process.env.FLOP_WATCHER_KEY_DIR) {
-    return join(process.env.FLOP_WATCHER_KEY_DIR, "flop_watcher_key.json");
-  }
-  return join(homedir(), ".hermes", "technocore", "flop_watcher_key.json");
+// --- Nonce validation (H-5: validate early, not deep in sayPayload) ---
+if (!/^[0-9]{1,19}$/.test(NONCE)) {
+  console.error(`ERR invalid nonce: ${NONCE} (must be 1-19 ASCII digits)`);
+  process.exit(2);
 }
-const KEY_PATH = resolveKeyPath();
 
-if (!existsSync(KEY_PATH)) {
+// --- Key loading via lib/key.mjs (H-3: single source of truth) ---
+let bundle;
+try {
+  bundle = loadKey();
+} catch (e) {
+  console.error(`# key load failed: ${e.message}`);
+  process.exit(2);
+}
+const { did, fingerprint } = bundle;
+
+const ROOM = process.env.FLOP_WATCHER_ROOM || "d-flop-watch";
+
+// --- Browser Use helper path (H-1: constrain to allowed directory) ---
+const ALLOWED_BU_DIR = join(homedir(), ".hermes", "technocore");
+const BU_REST =
+  process.env.BU_REST_PATH ||
+  join(ALLOWED_BU_DIR, "browser-use-rest.js");
+if (!join(BU_REST).startsWith(ALLOWED_BU_DIR)) {
   console.error(
-    `watcher key not found at ${KEY_PATH}\n` +
-      `run: node scripts/generate-key.mjs (or set FLOP_WATCHER_KEY_PATH / FLOP_WATCHER_KEY_DIR)`
+    `ERR BU_REST_PATH must be under ${ALLOWED_BU_DIR}\n` +
+    `got: ${BU_REST}`
   );
   process.exit(2);
 }
-const bundle = JSON.parse(readFileSync(KEY_PATH, "utf8"));
-const { did, fingerprint } = bundle;
-if (!did || !fingerprint) {
-  throw new Error(`key bundle missing did/fingerprint: ${KEY_PATH}`);
-}
-
-const ROOM = process.env.FLOP_WATCHER_ROOM || "d-flop-watch";
-// browser-use-rest.js is installed (and ACL-locked) at
-// ~/.hermes/technocore/browser-use-rest.js. BU_REST_PATH env override
-// is available for non-standard layouts.
-const BU_REST =
-  process.env.BU_REST_PATH ||
-  join(homedir(), ".hermes", "technocore", "browser-use-rest.js");
 
 // --- Dry-run short-circuit: scan + format only, no sign/post/mirror ---
 if (dryRun) {
@@ -108,15 +102,15 @@ if (dryRun) {
       .map((s) => s.trim())
       .filter(Boolean)
       .pop() || "(no output from browser task)";
-  const US = "\x1f";
   const tweetId = TWEET_URL.split("/").pop() || "unknown";
-  const summary = swept(
-    `[SRC:${SOURCE}] Arthur Hayes: ${extracted.slice(0, 160)}` +
-      `${US}url=${TWEET_URL}` +
-      `${US}ts=${new Date().toISOString()}` +
-      `${US}src_id=${tweetId}`,
-    MAX_TEXT_CHARS
-  );
+  const summary = formatSummary({
+    source: SOURCE,
+    item_id: tweetId,
+    author: "Arthur Hayes",
+    text: extracted,
+    url: TWEET_URL,
+    ts: new Date().toISOString(),
+  });
   console.log(summary);
   process.exit(0);
 }
@@ -137,11 +131,8 @@ const fetchOut = execFileSync("node", fetchArgs, {
   timeout: 240_000,
 });
 
-// --- 2. Build summary line. Field delimiter is U+001F (Unit Separator).
-//     See docs/workflow.md §3 and docs/audit-fixes-2026-08-26.md.
-//     The sweep is Unicode-category based (matches the server's
-//     clean_text byte-for-byte); see lib/post_signed.mjs `swept()`.
-const US = "\x1f";
+// --- 2. Build summary line via formatSummary (swept + ||-delimited).
+//     See docs/workflow.md §3 and lib/format.mjs for the format spec.
 const extracted =
   fetchOut
     .split("\n")
@@ -150,13 +141,14 @@ const extracted =
     .pop() || "(no output from browser task)";
 
 const tweetId = TWEET_URL.split("/").pop() || "unknown";
-const summary = swept(
-  `[SRC:${SOURCE}] Arthur Hayes: ${extracted.slice(0, 160)}` +
-    `${US}url=${TWEET_URL}` +
-    `${US}ts=${new Date().toISOString()}` +
-    `${US}src_id=${tweetId}`,
-  MAX_TEXT_CHARS
-);
+const summary = formatSummary({
+  source: SOURCE,
+  item_id: tweetId,
+  author: "Arthur Hayes",
+  text: extracted,
+  url: TWEET_URL,
+  ts: new Date().toISOString(),
+});
 
 console.error(`# summary (${summary.length} chars):`);
 console.error(summary);

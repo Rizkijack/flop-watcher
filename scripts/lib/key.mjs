@@ -4,7 +4,7 @@
 // FLOP_WATCHER_KEY_PATH or FLOP_WATCHER_KEY_DIR). Validates the bundle has
 // the required fields. NEVER returns the PEM to stdout/stderr.
 
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -39,13 +39,18 @@ export function resolveKeyPath() {
  */
 export function loadKey() {
   const path = resolveKeyPath();
-  if (!existsSync(path)) {
-    throw new Error(
-      `watcher key not found at ${path}\n` +
-        `run: node scripts/generate-key.mjs (or set FLOP_WATCHER_KEY_PATH / FLOP_WATCHER_KEY_DIR)`
-    );
+  let bundle;
+  try {
+    bundle = JSON.parse(readFileSync(path, "utf8"));
+  } catch (e) {
+    if (e.code === "ENOENT") {
+      throw new Error(
+        `watcher key not found at ${path}\n` +
+          `run: node scripts/generate-key.mjs (or set FLOP_WATCHER_KEY_PATH / FLOP_WATCHER_KEY_DIR)`
+      );
+    }
+    throw e;
   }
-  const bundle = JSON.parse(readFileSync(path, "utf8"));
   const required = ["did", "fingerprint", "rawPubHex", "privPem", "pubPem", "output_room"];
   for (const k of required) {
     if (!bundle[k]) {

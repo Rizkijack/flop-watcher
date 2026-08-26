@@ -84,7 +84,7 @@ Hard rules:
                    │ text
                    ▼
             ┌─────────────┐
-            │technocore.mjs│  ◄── Layer 2: sign + POST
+            │technocore.mjs│  ◄── Layer 2: sign + POST/GET
             │  (writes)   │
             └──────┬──────┘
                    │ { seq, ok, body }

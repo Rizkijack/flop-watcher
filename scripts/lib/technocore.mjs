@@ -11,7 +11,7 @@
 //   - Cross-room discovery.
 //   - Signature verification (lib/verify.mjs, M4).
 
-import { postSayJson, fetchLastRoomNonce } from "./post_signed.mjs";
+import { postSayJson, fetchLastRoomNonce } from "./post-signed.mjs";
 
 const NONCE_OVERRIDE_KEYS = new Set(["", "0"]); // treat empty / "0" as "auto"
 

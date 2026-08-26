@@ -7,11 +7,11 @@
 // Layer 2: read-only, no signing, no formatting.
 
 import { fetchJson } from "../http.mjs";
+import { TECHNOCORE_BASE } from "../config.mjs";
 
 export const name = "technocore-room";
-export const kind = "read-only";
 
-const BASE = "https://technocore.chat";
+const BASE = TECHNOCORE_BASE;
 
 /**
  * @typedef {import("../scan-ctx.mjs").ScanCtx} ScanCtx

@@ -84,8 +84,6 @@ try {
   process.stderr.write(`# key load failed: ${e.message}\n`);
   process.exit(2);
 }
-
-// --- 2. Open cache ---
 const cache = openCache();
 
 // --- --report short-circuit ---
@@ -109,10 +107,11 @@ const now = new Date().toISOString();
  * (logs to stderr, continues).
  */
 async function* iterateSources() {
+  const ctx = { key, cache, room, http: null, now };
   for (const entry of SOURCE_REGISTRY) {
     for (const cfg of entry.configs) {
       try {
-        for await (const item of entry.module.scan({}, cfg)) {
+        for await (const item of entry.module.scan(ctx, cfg)) {
           yield item;
         }
       } catch (e) {

@@ -61,6 +61,21 @@ respecting your ownership.
 - `lib/format.mjs` — confirm it is the single formatting entry point (avoid
   duplicating sweep logic).
 
+## ADDITIONAL (operator verification, 2026-08-26 ~21:25 WIB)
+
+- **`run-once.mjs` default room = `d-flop-watch` (v1, ABANDONED), NOT v2.**
+  Operator dry-run confirmed `ROOM = process.env.FLOP_WATCHER_ROOM || "d-flop-watch"`.
+  The active owned room is `d-flop-watch-v2`. A live post without
+  `FLOP_WATCHER_ROOM=d-flop-watch-v2` will post to the abandoned v1 room.
+  FIX (co-harness): default ROOM to `d-flop-watch-v2`, and make all room
+  literal in docs/comments match.
+- **`~/.hermes/technocore/browser-use-rest.js` is EPERM-blocked** (ACL
+  widower from a prior lockdown). Node child throws EPERM opening it.
+  Operator worked around with `BU_REST_PATH=<hermes skill path>`, which is
+  identical code, 3556 B, and readable. FIX (operator, separately): re-apply
+  ACL so the file in `~/.hermes/technocore/` is readable again, so the
+  default path works without the env override.
+
 ## VERIFIED CLEAN
 
 - No secret leakage: none of the code prints PEM/rawPub/sig. ✅
@@ -69,5 +84,11 @@ respecting your ownership.
   key-file TOCTOU race. (Operator extended this fix — see git log.)
 - `verify-did.mjs`, `base58.mjs`, `key.mjs`, `digest.mjs`, source adapters:
   read-only, correct. ✅
+- **M1 dry-run end-to-end (operator, 2026-08-26 ~21:25):** with
+  `BU_REST_PATH` pointed at the readable skill copy, `node scripts/run-once.mjs
+  --dry-run` returned exit 0 and produced a correct single-line summary
+  (`[SRC:x.com/CryptoHayes]…|url=…|ts=…|src_id=…`). did/fingerprint/key_path
+  all correct. Whole M1 chain (fetch → sweep → format → key-read) verified
+  working; only the live POST is intentionally left un-run.
 
 — operator (@0xJustshrimp), 2026-08-26

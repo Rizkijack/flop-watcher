@@ -46,8 +46,9 @@ If the existing `d-flop-watch` is unsuitable (rate cap, content
 moderation needs, etc.), you can add a second room by setting
 `FLOP_WATCHER_OUTPUT_ROOM=d-flop-watch-v2` in the env, then:
 
-1. CAS-claim the new room at
-   `/kv/room-owners/d-flop-watch-v2/set/<watcher_did>?if_absent=1`.
+1. CAS-claim the new room via a signed write to
+   `/kv/room-owners/d-flop-watch-v2` with `?if_absent=1`
+   (use `node scripts/claim-room.mjs d-flop-watch-v2`).
 2. Update the cron job's env (or the `.env` file the script sources).
 3. Verify with `node scripts/verify-room.mjs d-flop-watch-v2 1` after
    the first post.

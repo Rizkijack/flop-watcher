@@ -452,7 +452,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File /tmp/hermes-lock/lock-down.ps1
 
 ```bash
 # Per docs/technocore-integration.md, mirror every successful post to
-# /kv/did-<fp>/log/<seq>. M2 already does this. M4 adds a periodic
+# /kv/did-<fp2>/<rest14>/log/<seq>. M2 already does this. M4 adds a periodic
 # re-mirror job to repair any gaps.
 ```
 
@@ -744,21 +744,21 @@ maintenance, not production.
 - [x] **Independent code audit 2026-08-26** — verdict `perlu-fix-sebelum-M2`; operator-owned fixes committed a93f47a; M2 co-harness items documented in `AUDIT-FEEDBACK-2026-08-26.md` for them to fix before commit
 
 #### Stage 3 — M2 (full orchestrator)
-- [ ] `scripts/lib/cache.mjs` (SQLite) committed
-- [ ] `scripts/lib/key.mjs` committed
-- [ ] `scripts/lib/http.mjs` (timeout + retry) committed
-- [ ] `scripts/lib/format.mjs` (single-line summary) committed
-- [ ] `scripts/lib/digest.mjs` committed
-- [ ] `scripts/lib/technocore.mjs` (signed-write wrapper) committed
-- [ ] `scripts/lib/sources/x-com.mjs` committed
-- [ ] `scripts/lib/sources/technocore-room.mjs` committed
-- [ ] `scripts/lib/sources/technocore-events.mjs` committed
-- [ ] `scripts/run.mjs` orchestrator committed
-- [ ] `package.json` (no deps, "type": "module") committed
-- [ ] `node scripts/run.mjs --dry-run` exits 0 with no new items
-- [ ] `node scripts/run.mjs --report` exits 0
-- [ ] `.scan-cache/posted.sqlite` created on first run
-- [ ] M2 commit pushed
+- [x] `scripts/lib/cache.mjs` (SQLite) committed
+- [x] `scripts/lib/key.mjs` committed
+- [x] `scripts/lib/http.mjs` (timeout + retry) committed
+- [x] `scripts/lib/format.mjs` (single-line summary) committed
+- [x] `scripts/lib/digest.mjs` committed
+- [x] `scripts/lib/technocore.mjs` (signed-write wrapper, HIGH-02 fix) committed
+- [x] `scripts/lib/sources/x-com.mjs` committed
+- [x] `scripts/lib/sources/technocore-room.mjs` committed (CRIT-01 fix: `item_id` namespaced by room)
+- [x] `scripts/lib/sources/technocore-events.mjs` committed
+- [x] `scripts/run.mjs` orchestrator committed
+- [x] `package.json` (no deps, "type": "module", Node >=22.5) committed (HIGH-04 fix)
+- [x] `node scripts/run.mjs --dry-run` exits 0 with no new items
+- [x] `node scripts/run.mjs --report` exits 0
+- [x] `.scan-cache/posted.sqlite` created on first run
+- [x] M2 commit pushed
 
 #### Stage 4 — M3 (operability)
 - [ ] `scripts/lib/log.mjs` (JSONL per run) committed

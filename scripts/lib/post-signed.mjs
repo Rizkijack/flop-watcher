@@ -1,4 +1,4 @@
-// post_signed.mjs — minimal Ed25519 did:key signer + post helpers for
+// post-signed.mjs — minimal Ed25519 did:key signer + post helpers for
 // technocore.chat's signed lane. Node port of the canonical upstream
 // `flop-labs/technocore-chat/scripts/sign.py` (Pinned SHA
 // `c5cc02fcf1df33c2426ee5f9ef2a4ba519bb778b`, release v0.9.6, dated
@@ -10,12 +10,14 @@
 // must not import a third-party package.
 //
 // USAGE (CLI, back-compat with prior versions):
-//   node post_signed.mjs <room> <text> <keyJsonPath> [nonce]
-//   node post_signed.mjs d-flop-watch "summary line" \
+//   node scripts/lib/post-signed.mjs <room> <text> <keyJsonPath> [nonce]
+//   node scripts/lib/post-signed.mjs d-flop-watch "summary line" \
 //     ~/.hermes/technocore/flop_watcher_key.json
 //
 // USAGE (library, used by run-once.mjs / orchestrator):
-//   import { swept, signSay, signSet, postSaySigned, postSetUnsigned } from "./lib/post_signed.mjs";
+//   import { swept, sayPayload, setPayload, signPayload, postSayJson,
+//            postSetJson, postSetUnsigned, fetchLastRoomNonce,
+//            MAX_TEXT_CHARS, MAX_VALUE_CHARS } from "./lib/post-signed.mjs";
 //
 // The 86-char base64url signature is per upstream v0.7.0 — padded `=`
 // is rejected. The swept form replaces any char whose Unicode category
@@ -25,9 +27,11 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { homedir } from "node:os";
+import { fileURLToPath } from "node:url";
 import { createPrivateKey, sign } from "node:crypto";
+import { TECHNOCORE_BASE } from "./config.mjs";
 
-const BASE = "https://technocore.chat";
+const BASE = TECHNOCORE_BASE;
 
 export const MAX_TEXT_CHARS = 4096;
 export const MAX_VALUE_CHARS = 8192;
@@ -107,10 +111,17 @@ function isSwept(ch) {
  * @param {string|number} nonce
  * @param {string} sweptText
  */
+function assertNoPipe(s, label) {
+  if (s.includes("|")) {
+    throw new Error(`${label} must not contain '|' (delimiter collision)`);
+  }
+}
+
 export function sayPayload(room, nonce, sweptText) {
   if (!/^[0-9]{1,19}$/.test(String(nonce))) {
     throw new Error(`sayPayload: nonce must be 1-19 ASCII digits, got ${nonce}`);
   }
+  assertNoPipe(room, "room");
   return `${room}|${nonce}|${sweptText}`;
 }
 
@@ -125,6 +136,8 @@ export function setPayload(ns, key, nonce, sweptValue) {
   if (!/^[0-9]{1,19}$/.test(String(nonce))) {
     throw new Error(`setPayload: nonce must be 1-19 ASCII digits, got ${nonce}`);
   }
+  assertNoPipe(ns, "namespace");
+  assertNoPipe(key, "key");
   return `${ns}|${key}|${nonce}|${sweptValue}`;
 }
 
@@ -149,7 +162,7 @@ export async function postSayJson({ key, room, nonce, text }) {
   const did = key.did;
   const sig = signPayload(key.privPem, sayPayload(room, nonce, text));
   if (sig.length !== 86) {
-    console.warn(`WARN: sig length ${sig.length} != 86 (server may reject)`);
+    throw new Error(`sig length ${sig.length} != 86; signing pipeline is broken`);
   }
   const body = JSON.stringify({ did, sig, nonce: String(nonce), text });
   const r = await fetch(`${BASE}/r/${encodeURIComponent(room)}`, {
@@ -178,7 +191,7 @@ export async function postSetJson({ key, ns, k, nonce, value, ifAbsent = false }
   const did = key.did;
   const sig = signPayload(key.privPem, setPayload(ns, k, nonce, value));
   if (sig.length !== 86) {
-    console.warn(`WARN: sig length ${sig.length} != 86 (server may reject)`);
+    throw new Error(`sig length ${sig.length} != 86; signing pipeline is broken`);
   }
   const body = JSON.stringify({ did, sig, nonce: String(nonce), value });
   const qs = ifAbsent ? "?if_absent=1" : "";
@@ -217,15 +230,30 @@ export async function postSetUnsigned({ ns, key, value, ifAbsent = false, ifExpe
 export async function fetchLastRoomNonce(room) {
   const r = await fetch(`${BASE}/kv/room-nonce/${encodeURIComponent(room)}`);
   if (r.status === 404) return 0;
-  if (!r.ok) throw new Error(`nonce lookup HTTP ${r.status}: ${await r.text()}`);
+  if (!r.ok) {
+    const errBody = (await r.text()).slice(0, 200);
+    throw new Error(`nonce lookup HTTP ${r.status}: ${errBody}`);
+  }
   const body = (await r.text()).trim();
   return Number(body) || 0;
 }
 
 // --- CLI entrypoint (back-compat) ---
-
+// CRITICAL: only run CLI logic when this file is the entry point, not
+// when it's imported. The unguarded version caused the CLI block to fire
+// as a side-effect when any other script (e.g. claim-room.mjs) imported
+// post_signed.mjs with positional args.
+const isDirectRun =
+  process.argv[1] &&
+  (() => {
+    try {
+      return fileURLToPath(import.meta.url) === resolve(process.argv[1]);
+    } catch {
+      return false;
+    }
+  })();
 const [room, text, keyPathArg, nonceArg] = process.argv.slice(2);
-if (room && text) {
+if (isDirectRun && room && text) {
   // Back-compat: behave like the older post_signed.mjs CLI:
   //   node post_signed.mjs <room> <text> <keyJsonPath> [nonce]
   const DEFAULT_KEY = `${homedir()}/.hermes/technocore/flop_watcher_key.json`;

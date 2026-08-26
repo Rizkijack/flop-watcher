@@ -35,6 +35,23 @@ desktop.ini
 # Workspace Agent Harness
 .commandcode\
 
+# Agent coordination document (LOCAL ONLY).
+#
+# agents.md is the coordination guide for multi-agent harnesses working on
+# this repo. It is intentionally NOT committed to GitHub:
+#   - It contains operator-specific coordination norms (host layout,
+#     working-tree paths, multi-agent scenarios) that are not part of the
+#     public artifact.
+#   - It is regenerated per-host by the operator (or by a setup skill)
+#     from a template, since the local section (paths, command examples)
+#     may differ between operator hosts.
+#
+# The file IS read by every agent that clones the repo. If it is missing,
+# a new agent should re-author it before doing substantive work — see
+# .commandcode/taste/taste.md for the operator's preferred structure, or
+# ask the operator for the canonical template.
+agents.md
+
 # DID bundles (any wrapper)
 did_bundle.json
 did.json

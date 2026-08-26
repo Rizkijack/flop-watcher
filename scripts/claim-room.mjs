@@ -9,8 +9,8 @@
 //   signed write:     POST /kv/room-owners/<room> with {did, sig, nonce, value}
 //                     and ?if_absent=1 for the CAS
 //   note payload sig: ed25519(payload = "<namespace>|<key>|<nonce>|<value>")
-//   room-owner value: a free-form string identifying the claim
-//                     (the operator's chosen format, e.g. "flop-watcher <DID> <FP> owner")
+//   room-owner value: the bare did:key being claimed (server rejects
+//                     nicknames / free-form strings with HTTP 400 per v0.2.0)
 //   CAS: append ?if_absent=1  (409 = someone else claimed it first, OR
 //                              the room already has messages — per upstream 0.2.0)
 //
@@ -27,9 +27,10 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { homedir } from "node:os";
-import { postSetJson, fetchLastRoomNonce } from "./lib/post_signed.mjs";
+import { postSetJson, fetchLastRoomNonce } from "./lib/post-signed.mjs";
+import { TECHNOCORE_BASE } from "./lib/config.mjs";
 
-const BASE = "https://technocore.chat";
+const BASE = TECHNOCORE_BASE;
 const NS = "room-owners";
 
 const room = process.argv[2] || "d-flop-watch";
@@ -82,13 +83,13 @@ const value = did;
 // 3. POST the signed owner-note (CAS if_absent).
 const cr = await postSetJson({ key: bundle, ns: NS, k: room, nonce, value, ifAbsent: true });
 
-console.log(`# claim ${room} for ${did} (fp ${fingerprint})`);
-console.log(`# signed-note claim -> HTTP ${cr.status}`);
-console.log(cr.body.slice(-600));
+console.error(`# claim ${room} for ${did} (fp ${fingerprint})`);
+console.error(`# signed-note claim -> HTTP ${cr.status}`);
+console.error(cr.body.slice(-600));
 
 if (cr.status === 200) {
   // 4. verify owner readback — the value is the bare did:key.
-  const vo = await req(`${BASE}/kv/${NS}/${room}`);
+  const vo = await req(`${BASE}/kv/${encodeURIComponent(NS)}/${encodeURIComponent(room)}`);
   const owned =
     vo.body.split("\n").map(s => s.trim())
       .find(s => s.startsWith("did:key:")) || "";

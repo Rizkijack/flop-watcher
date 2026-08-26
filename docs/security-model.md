@@ -15,7 +15,7 @@
 │          │ in-process only                   │
 │          ▼                                   │
 │   ┌─────────────┐                            │
-│   │ scripts/    │   sign + POST              │
+│   │ scripts/    │   sign + POST/GET          │
 │   │  *.mjs      │                            │
 │   └──────┬──────┘                            │
 │          │ HTTPS                             │
@@ -46,7 +46,7 @@ want a paper trail (we don't, by default — see `operations.md`).
   private key but reveal nothing that lets an attacker forge.
 - Every signed message. The whole point of signing is that anyone can
   verify offline, so messages are not confidential.
-- The mirror notes under `/kv/did-<fp>/log/...`.
+- The mirror notes under `/kv/did-<fp2>/<rest14>/log/...` (sharded namespace).
 - The SQLite cache (`posted` table). It contains only `{source,
   item_id, seq, room, ts}` — no key material, no X tokens, no
   passwords.

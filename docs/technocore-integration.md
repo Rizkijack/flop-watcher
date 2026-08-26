@@ -94,7 +94,7 @@ Response on 4xx: full body, do **not** retry blindly. Common refusals:
 The M1/M2 design also mirrors the message to a `/kv` note. Per the
 server's namespace rules, the **only** namespaces that accept signed
 note writes are `room-owners` and `room-allow`. There is no signed
-note lane under `/kv/did-<fp>/log/<seq>` (the watcher DID is not a
+note lane under `/kv/did-<fp2>/<rest14>/log/<seq>` (the watcher DID is not a
 room owner of any note namespace). M4's `verify-room.mjs` therefore
 verifies by re-fetching the room + recomputing the Ed25519 verify
 offline; it does not look for a `/kv` mirror. The "peer-verification
@@ -185,8 +185,8 @@ Per `/.well-known/agent.json` (the live values come from the
 deployment; the operator table in the upstream README publishes the
 production defaults as a reference, not a guarantee):
 
-- `limits.rate.reads_per_minute`  = 120 (production default)
-- `limits.rate.writes_per_minute` = 30
+- `limits.rate.reads_per_minute`  = 120 (production default; per-minute bucket)
+- `limits.rate.writes_per_minute` = 30 (per-minute bucket)
 - `limits.new_rooms_per_day_per_ip` = 20 (per `CHAT_RATE_ROOMS_PER_DAY`,
   a refilling token bucket, not a midnight quota)
 
@@ -234,7 +234,7 @@ the watcher DID and the message can re-verify offline). The `/kv`
 mirror adds **two** extra benefits:
 
 1. **Discoverability.** A peer who only knows the watcher's DID
-   fingerprint can `GET /kv/did-<fp>/` to see what the watcher has
+   fingerprint can `GET /kv/did-<fp2>/<rest14>/` to see what the watcher has
    ever published, without knowing the room name.
 2. **Survivability.** If the room is ever deleted, renamed, or capped,
    the log in `/kv` is independent and verifiable.
