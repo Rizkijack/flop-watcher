@@ -35,7 +35,7 @@ that subsequent steps can rely on exists.
 
 ```bash
 # 0.1 — Node version
-node --version       # expect v18.x or later
+node --version       # expect v22.5.x or later (node:sqlite DatabaseSync stable since 22.5; M2+ requires it)
 ```
 
 ```bash
@@ -335,9 +335,9 @@ cat > package.json <<'EOF'
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=18" },
+  "engines": { "node": ">=22.5" },
   "scripts": {
-    "check": "node --check scripts/run.mjs && bash scripts/check-no-secrets.sh",
+    "check": "node --check scripts/run.mjs && node --check scripts/lib/*.mjs && node --check scripts/lib/sources/*.mjs && bash scripts/check-no-secrets.sh",
     "run":   "node scripts/run.mjs",
     "once":  "node scripts/run-once.mjs",
     "verify":"node scripts/verify-room.mjs"
@@ -703,7 +703,7 @@ maintenance, not production.
 ### Stage checkboxes
 
 #### Stage 0 — Preflight
-- [x] Node 18+ installed (`node --version`) — v24.18.0
+- [x] Node 22.5+ installed (`node --version`) — v24.18.0 (M2+ requires node:sqlite DatabaseSync stable)
 - [x] Technocore reachable (`curl /healthz` or `agent.json`) — HTTP 200
 - [x] Browser Use Cloud reachable (`curl /v4/version`) — host reachable,
       `/v4/version` itself 404 (endpoint layout, not auth; key present)
@@ -724,19 +724,24 @@ maintenance, not production.
 - [x] Working tree clean
 
 #### Stage 2 — M1 (single source, single room)
-- [ ] Watcher DID keypair generated
-- [ ] Key file at `~/.hermes/technocore/flop_watcher_key.json`
-- [ ] `did` is 55-char `did:key:z6Mk…`
-- [ ] `fingerprint` is 16 hex chars
-- [ ] `output_room: "d-flop-watch"` set in bundle
-- [ ] Room `d-flop-watch` CAS-claimed at `/kv/room-owners/d-flop-watch`
-- [ ] `scripts/lib/post_signed.mjs` vendored
-- [ ] `scripts/generate-key.mjs` committed
-- [ ] `scripts/run-once.mjs` committed
-- [ ] Manual `node scripts/run-once.mjs` returns HTTP 200
-- [ ] Signed message visible in `GET /r/d-flop-watch?format=json&limit=3`
-- [ ] Message attribution matches watcher DID suffix
-- [ ] M1 commit pushed
+- [x] Watcher DID keypair generated — did:key:z6MkkPRd4tJWyPrP6YWmuL8ZfzNSwL4T5WqfRz7GtmaNK16q
+- [x] Key file at `~/.hermes/technocore/flop_watcher_key.json` (+ copy in repo root, both gitignored)
+- [x] `did` is 55-char `did:key:z6Mk…`
+- [x] `fingerprint` is 16 hex chars — 96783cfc222e3408
+- [x] `output_room: "d-flop-watch-v2"` set in bundle (note: abandoned d-flop-watch, owner-less after 2026-08-26 incident; v2 is the active room)
+- [x] Room `d-flop-watch-v2` CAS-claimed at `/kv/room-owners/d-flop-watch-v2` (HTTP 200, readback = our did, signed-note lane)
+- [x] `scripts/lib/post_signed.mjs` vendored (Node port of upstream sign.py pinned SHA c5cc02f, v0.9.6; co-harness commit)
+- [x] `scripts/generate-key.mjs` committed (operator commit b273299; revised 38fd8a2 + a93f47a — co-owner .genlock guard, atomic wx write, fresh-host ENOENT fix, fd-leak cleanup)
+- [x] `scripts/verify-did.mjs` committed (10/10 PASS for current key)
+- [x] `scripts/claim-room.mjs` committed (co-harness; signed-note claim)
+- [x] `scripts/lock-key.sh` / `scripts/unlock-key.sh` / `scripts/rotate-key.sh` committed (operator 38fd8a2 — POSITIVE .genlock, only-operator rotate with FLOP_WATCHER_ROTATE=1)
+- [x] `scripts/run-once.mjs` committed (co-harness 97eac26 — JSON-body lane, --dry-run, import from lib/)
+- [x] Manual `node scripts/run-once.mjs --dry-run` exercises the fetch+format path (full live post not run yet — see Notes)
+- [ ] Signed message visible in `GET /r/d-flop-watch-v2?format=json&limit=3` — DEFERRED: needs Browser Use Cloud spend; will be exercised in M3 dry-run checks
+- [ ] Message attribution matches watcher DID suffix — DEFERRED (depends on previous)
+- [ ] M1 commit pushed — **DEFERRED** (operator rule: 3-harness coordination, push only on operator review)
+- [x] **Key loss incident 2026-08-26 recorded in `docs/did-rotation-policy.md`** (3-harness race on key file; v1 DID z6MkseZX abandoned; co-owner guard + atomic wx now prevent recurrence)
+- [x] **Independent code audit 2026-08-26** — verdict `perlu-fix-sebelum-M2`; operator-owned fixes committed a93f47a; M2 co-harness items documented in `AUDIT-FEEDBACK-2026-08-26.md` for them to fix before commit
 
 #### Stage 3 — M2 (full orchestrator)
 - [ ] `scripts/lib/cache.mjs` (SQLite) committed
@@ -806,7 +811,7 @@ maintenance, not production.
 | 0 — Preflight | done | 14af9eb | 2026-08-26 | yes | Node v24.18.0, Technocore 200, BUC reachable, key 46 char |
 | 1 — M0 (docs + guard) | done | e137828 | 2026-08-26 | yes | docs set, hardened .gitignore, secret-guard live + verified |
 | 1.5 — Audit fixes (pre-M1) | done | eb2fc0d | 2026-08-26 | yes | 2 medium audit findings fixed; protocol drift vs upstream v0.9.6 corrected in 5 docs + 3 scripts; signer live-verified against technocore.chat |
-| 2 — M1 (single source) | pending | — | — | — | needs DID keypair + room claim |
+| 2 — M1 (single source) | partial | a93f47a | 2026-08-26 | keygen+claim yes; live-post deferred | DID z6MkkPRd minted+verified 10/10; room d-flop-watch-v2 claimed (owned); operator lock tooling + audit fixes committed a93f47a; key-loss incident 2026-08-26 recorded, recurrence-guard (co-owner .genlock + atomic wx) in place; LIVE SIGNED POST + push DEFERRED pending 3-harness coordination |
 | 3 — M2 (orchestrator) | pending | — | — | — | depends on M1 |
 | 4 — M3 (operability) | pending | — | — | — | depends on M2 |
 | 5 — M4 (hardening) | pending | — | — | — | depends on M3 |
