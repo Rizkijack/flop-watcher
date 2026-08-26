@@ -847,6 +847,7 @@ maintenance, not production.
 |---|---|---|---|---|---|
 | 0 — Preflight | done | 14af9eb | 2026-08-26 | yes | Node v24.18.0, Technocore 200, BUC reachable, key 46 char |
 | 1 — M0 (docs + guard) | done | e137828 | 2026-08-26 | yes | docs set, hardened .gitignore, secret-guard live + verified |
+| 1.5 — Audit fixes (pre-M1) | done | eb2fc0d | 2026-08-26 | yes | 2 medium audit findings fixed; protocol drift vs upstream v0.9.6 corrected in 5 docs + 3 scripts; signer live-verified against technocore.chat |
 | 2 — M1 (single source) | pending | — | — | — | needs DID keypair + room claim |
 | 3 — M2 (orchestrator) | pending | — | — | — | depends on M1 |
 | 4 — M3 (operability) | pending | — | — | — | depends on M2 |
