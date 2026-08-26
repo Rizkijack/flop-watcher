@@ -103,9 +103,22 @@ function isSwept(ch) {
   if (cp >= 0x200b && cp <= 0x200f) return true;   // ZWJs + LRM/RLM
   if (cp >= 0x202a && cp <= 0x202e) return true;   // bidi overrides
   if (cp >= 0x2060 && cp <= 0x2064) return true;   // word joiner + invisible math
+  if (cp === 0x2065) return true;                   // INVISIBLE PLUS (Cf; between 2064/2066 — M-15 2026-08-27)
   if (cp >= 0x2066 && cp <= 0x206f) return true;   // bidi isolates + symmetric swapping
   if (cp === 0xfeff) return true;                   // BOM / ZWNBSP
   if (cp >= 0x1bca0 && cp <= 0x1bca3) return true; // shorthand format controls
+  if (cp === 0x061c) return true;                   // ARABIC LETTER MARK
+  if (cp === 0x06dd) return true;                   // ARABIC END OF AYAH
+  if (cp === 0x070f) return true;                   // SYRIAC ABBREVIATION MARK
+  if (cp === 0x180e) return true;                   // MONGOLIAN VOWEL SEPARATOR
+  if (cp >= 0x0890 && cp <= 0x0891) return true;   // ARABIC POUND/PLUS ABOVE
+  if (cp === 0x08e2) return true;                   // ARABIC DISPUTED END OF AYAH
+  if (cp >= 0xfff9 && cp <= 0xfffb) return true;   // interlinear annotation anchors
+  if (cp === 0x110bd || cp === 0x110cd) return true; // KAITHI NUMBER SIGN (+ ABOVE)
+  if (cp >= 0x13430 && cp <= 0x1343f) return true; // Egyptian hieroglyph format controls
+  if (cp >= 0x1d173 && cp <= 0x1d17a) return true; // musical format controls
+  if (cp === 0xe0001) return true;                  // LANGUAGE TAG
+  if (cp >= 0xe0020 && cp <= 0xe007f) return true; // TAG characters
   // Cs: surrogates (U+D800..U+DFFF)
   if (cp >= 0xd800 && cp <= 0xdfff) return true;
   // Co: private-use (BMP + planes 15 + 16)
@@ -177,7 +190,7 @@ export async function postSayJson({ key, room, nonce, text }) {
   if (sig.length !== 86) {
     throw new Error(`sig length ${sig.length} != 86; signing pipeline is broken`);
   }
-  const body = JSON.stringify({ did, sig, nonce: String(nonce), text });
+  const body = JSON.stringify({ did, sig, nonce: String(nonce), text: sweptText });
   const r = await fetch(`${BASE}/r/${encodeURIComponent(room)}`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -222,7 +235,7 @@ export async function postSetJson({ key, ns, k, nonce, value, ifAbsent = false }
   if (sig.length !== 86) {
     throw new Error(`sig length ${sig.length} != 86; signing pipeline is broken`);
   }
-  const body = JSON.stringify({ did, sig, nonce: String(nonce), value });
+  const body = JSON.stringify({ did, sig, nonce: String(nonce), value: sweptValue });
   const qs = ifAbsent ? "?if_absent=1" : "";
   const r = await fetch(`${BASE}/kv/${encodeURIComponent(ns)}/${encodeURIComponent(k)}${qs}`, {
     method: "POST",
@@ -303,4 +316,12 @@ if (isDirectRun && room && text) {
               (seq !== null ? `  seq=${seq}` : ""));
   console.log(body.slice(-800));
   if (!status.toString().startsWith("2")) process.exit(1);
+} else if (isDirectRun) {
+  // L-3 (audit 2026-08-27): invoked directly without args used to exit 0
+  // silently — a false-success trap in cron/wrappers.
+  console.error(
+    "usage: node scripts/lib/post-signed.mjs <room> <text> [keyJsonPath] [nonce]\n" +
+    "       (library import: use postSayJson/postSetJson/postSetUnsigned)"
+  );
+  process.exit(2);
 }

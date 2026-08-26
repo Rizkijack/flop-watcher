@@ -40,7 +40,7 @@ import { loadKey } from "./lib/key.mjs";
 import { openCache } from "./lib/cache.mjs";
 import { formatSummary } from "./lib/format.mjs";
 import { formatDigest } from "./lib/digest.mjs";
-import { postSigned } from "./lib/technocore.mjs";
+import { postSigned, acquireRoomLock, releaseRoomLock } from "./lib/technocore.mjs";
 import { postSetUnsigned } from "./lib/post-signed.mjs";
 import { openRunLog } from "./lib/log.mjs";
 import { fetchJson, fetchText } from "./lib/http.mjs";
@@ -144,6 +144,36 @@ if (reportOnly) {
 const room = process.env.FLOP_WATCHER_OUTPUT_ROOM || key.output_room || "lobby";
 const now = new Date().toISOString();
 
+// M-13 (audit 2026-08-27): hold the OUTPUT-ROOM lock for the whole post
+// phase and pass it to postSigned (reentrant — no re-acquire inside).
+// Closes the hasPosted→post→markPosted TOCTOU: two overlapping run.mjs
+// instances (cron + manual) can no longer both post the same item in the
+// same room. Acquired only when we will actually post (not --dry-run).
+let roomLock = null;
+if (!dryRun) {
+  try {
+    roomLock = await acquireRoomLock(room);
+    log.event({
+      level: "info",
+      action: "room_lock",
+      source: "orchestrator",
+      ok: true,
+      msg: `held ${room}`,
+    });
+  } catch (e) {
+    process.stderr.write(`# cannot lock output room ${room}: ${e.message}\n`);
+    log.event({
+      level: "error",
+      action: "room_lock_fail",
+      source: "orchestrator",
+      ok: false,
+      msg: e.message,
+    });
+    log.close();
+    process.exit(1);
+  }
+}
+
 /**
  * @typedef {import("./lib/scan-ctx.mjs").RawItem} RawItem
  * @typedef {import("./lib/scan-ctx.mjs").PostResult} PostResult
@@ -228,7 +258,7 @@ for await (const item of iterateSources()) {
   /** @type {PostResult} */
   let result;
   try {
-    result = await postSigned({ key, room, text });
+    result = await postSigned({ key, room, text, lock: roomLock });
   } catch (e) {
     log.event({
       level: "error",
@@ -386,5 +416,6 @@ if (chatLine && !quiet) {
 }
 
 cache.close();
+if (roomLock) releaseRoomLock(roomLock);
 log.close();
 process.exit(errors > 0 ? 1 : 0);

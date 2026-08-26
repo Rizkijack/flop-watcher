@@ -20,6 +20,10 @@
 # Set FLOP_WATCHER_ROTATE=1 to proceed; anything else aborts.
 
 set -euo pipefail
+# M-16 (audit 2026-08-27): the backup copy of the OLD private key was
+# world-readable on POSIX (mkdir 0755 + cp 0644). Tight umask makes the
+# backup dir 0700 / file 0600 for the whole script.
+umask 077
 if [ "${FLOP_WATCHER_ROTATE:-0}" != "1" ]; then
   echo "ABORT: rotation requires explicit FLOP_WATCHER_ROTATE=1" >&2
   echo "    this is a permanent identity change; see did-rotation-policy.md" >&2

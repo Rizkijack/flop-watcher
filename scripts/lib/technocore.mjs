@@ -26,12 +26,13 @@ const NONCE_OVERRIDE_KEYS = new Set(["", "0"]); // treat empty / "0" as "auto"
 // the operator's 3-harness rule (all active harnesses run on this host).
 const LOCK_DIR = join(import.meta.dirname, "..", "..", ".scan-cache", "locks");
 const LOCK_POLL_MS = 150;
-const LOCK_MAX_WAIT_MS = 5_000;
-// Must exceed the LONGEST legitimate hold: worst case = nonce resolve (15s)
-// + post (15s) + 409-retry resolve (15s) + retry post (15s) ≈ 60s. 30s would
-// let a second writer steal a LIVE lock mid-retry under a slow server.
-// (Review finding 1.) Sync with WRITE_TIMEOUT_MS in post-signed.mjs.
-const LOCK_STALE_MS = 120_000;
+// L-1 tuning (audit 2026-08-27): stale must exceed the LONGEST legitimate
+// hold — worst case = resolve (15s) + post (15s) + retry resolve (15s) +
+// retry post (15s) ≈ 60s — so 90s with margin. The WAIT must exceed stale
+// so a waiter can actually steal within its own window after a writer
+// crash (previously wait 5s << stale 120s: every run failed ~2 min).
+const LOCK_STALE_MS = 90_000;
+const LOCK_MAX_WAIT_MS = 100_000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /**
@@ -139,40 +140,47 @@ export async function nextRoomNonce(room, did) {
  * @param {string|number} [args.nonce]  Override nonce; default = next room nonce.
  * @returns {Promise<PostResult>}
  */
-export async function postSigned({ key, room, text, nonce }) {
+export async function postSigned({ key, room, text, nonce, lock }) {
   if (!key || !key.did) {
     return { seq: null, status: 0, body: "missing key bundle", ok: false, error: "no key" };
   }
   if (!room) {
     return { seq: null, status: 0, body: "missing room", ok: false, error: "no room" };
   }
-  // Hold the room lock across resolve+post so two concurrent writers on this
-  // host cannot fetch the same nonce. Released in all paths (finally).
-  let lock;
-  try {
-    lock = await acquireRoomLock(room);
-  } catch (e) {
-    return {
-      seq: null,
-      status: 0,
-      body: `nonce lock failed: ${e.message}`,
-      ok: false,
-      error: e.message,
-    };
+  // M-13 (audit 2026-08-27): the orchestrator may pass in a lock it already
+  // holds for the WHOLE run (closes the hasPosted→post→markPosted TOCTOU:
+  // two overlapping instances can no longer both post the same item).
+  // When a lock is supplied we are reentrant and must not re-acquire.
+  let acquired = null;
+  if (lock) {
+    acquired = lock;
+  } else {
+    try {
+      acquired = await acquireRoomLock(room);
+    } catch (e) {
+      return {
+        seq: null,
+        status: 0,
+        body: `nonce lock failed: ${e.message}`,
+        ok: false,
+        error: e.message,
+      };
+    }
   }
   try {
     return await postSignedLocked({ key, room, text, nonce });
   } finally {
-    releaseRoomLock(lock);
+    if (!lock) releaseRoomLock(acquired);
   }
 }
 
 /**
  * Resolve+post while already holding the room lock. On a 409 (nonce
  * collision — another writer got in between resolve and post, e.g. from
- * another host) and only for auto-resolved nonces, re-resolve once and
- * retry. Explicit nonce overrides are never retried (the caller asked for
- * an exact value).
+ * another host) AND on 400 whose body mentions the nonce (M-19: a
+ * cross-process ms-timestamp collision surfaces as 400, not 409), and
+ * only for auto-resolved nonces, re-resolve once and retry. Explicit
+ * nonce overrides are never retried (the caller asked for an exact value).
  */
 async function postSignedLocked({ key, room, text, nonce }) {
   const autoNonce = nonce == null || NONCE_OVERRIDE_KEYS.has(String(nonce));
@@ -204,8 +212,11 @@ async function postSignedLocked({ key, room, text, nonce }) {
       };
     }
     const ok = String(res.status).startsWith("2");
-    if (!ok && res.status === 409 && autoNonce && attempt < 2) {
-      continue; // nonce moved under us (cross-host writer); re-resolve once
+    const nonceCollision =
+      res.status === 409 ||
+      (res.status === 400 && /nonce/i.test(String(res.body ?? "")));
+    if (!ok && nonceCollision && autoNonce && attempt < 2) {
+      continue; // nonce clashed (cross-host/process writer); re-resolve once
     }
     return {
       seq: res.seq ?? null,

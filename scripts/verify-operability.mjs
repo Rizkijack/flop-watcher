@@ -111,6 +111,50 @@ try {
 section("5. logs/ gitignored");
 check("gitignore contains logs/", /\nlogs\/\s*$/.test(GITIGNORE) || GITIGNORE.split("\n").some((l) => l.trim() === "logs/"));
 
+// --- Verify the sweep matches the server's Unicode-category model ---
+// (M-15 audit 2026-08-27: round-trip + Cf coverage so a stray format char
+// can never make the signed payload differ from what the server stores.)
+section("6. swept() Cf coverage + round-trip");
+try {
+  const { swept } = await import("./lib/post-signed.mjs");
+  const CF_PROBES = [
+    0x00ad, // SOFT HYPHEN
+    0x061c, // ARABIC LETTER MARK
+    0x06dd, // ARABIC END OF AYAH
+    0x070f, // SYRIAC ABBREVIATION MARK
+    0x180e, // MONGOLIAN VOWEL SEPARATOR
+    0x0890, 0x0891, // ARABIC POUND/PLUS ABOVE
+    0x08e2, // ARABIC DISPUTED END OF AYAH
+    0x200b, 0x200f, 0x202a, 0x202e, // ZWJ / LRM-RLM / bidi
+    0x2060, 0x2064, 0x2065, 0x2066, 0x206f, // word joiner … INVISIBLE PLUS … bidi isolates
+    0xfeff, // BOM
+    0xfff9, 0xfffb, // interlinear annotations
+    0x110bd, 0x110cd, // KAITHI NUMBER SIGN
+    0x13430, 0x1343f, // Egyptian format controls
+    0x1bca0, 0x1bca3, // shorthand format controls
+    0x1d173, 0x1d17a, // musical format controls
+    0xe0001, 0xe0020, 0xe007f, // tags
+  ];
+  let cfBad = 0;
+  for (const cp of CF_PROBES) {
+    // Embed in visible text: swept("A<cf>B") must become exactly "A B"
+    // (bare format-char strings throw by design — nothing visible left).
+    const out = swept("A" + String.fromCodePoint(cp) + "B", 4096);
+    if (out !== "A B") cfBad++;
+  }
+  check(`all ${CF_PROBES.length} Cf probe points -> single space`, cfBad === 0);
+  const keep = swept("A|B — plain text 42", 4096);
+  check("plain printable text (incl. | and —) survives unchanged", keep === "A|B — plain text 42");
+  const idem = swept("x\u00ad\ny\u061cz", 4096);
+  check("swept() is idempotent (swept∘swept === swept)", swept(idem, 4096) === idem);
+  const longOk = (() => { try { swept("a".repeat(5000), 4096); return false; } catch { return true; } })();
+  check("swept throws when result exceeds the cap (strict, by design)", longOk);
+  const atCap = swept("a".repeat(4000), 4096);
+  check("swept accepts exactly-at-cap input", atCap.length === 4000);
+} catch (e) {
+  check(`swept() import (${e.message})`, false);
+}
+
 console.log(`\n${"=".repeat(52)}`);
 console.log(`verify-operability: ${pass} PASS / ${fail} FAIL`);
 console.log(`${"=".repeat(52)}`);
